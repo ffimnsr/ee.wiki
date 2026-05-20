@@ -157,7 +157,7 @@ Optional fields:
 | `query_language` | `string` | `<id>` or built-in language name | query directory name |
 | `content_regex` | `string` | unset | content-based detection |
 | `first_line_regex` | `string` | unset | first-line detection |
-| `injection_regex` | `string` | unset | injection detection |
+| `injection_regex` | `string` | unset | matches injected language identifiers for runtime injection resolution; not used for top-level file detection |
 | `match_priority` | `integer` | `0` | breaks file-type ownership ties |
 | `supported_query_kinds` | array of strings | all supported kinds | `highlights`, `injections`, `locals`, `tags`, `textobjects`, `indents`, `folds`, `rainbows` |
 
@@ -200,6 +200,8 @@ Use `rev` for reproducible release builds. Use `branch` only for local developme
 Runtime workflow:
 
 ```sh
+ee do runtime languages --file path/to/file.rs
+ee do runtime --injection-language tsx
 ee do runtime fetch --all
 ee do runtime build --all
 scripts/build-runtime.sh --output-root target/runtime-package

@@ -34,6 +34,18 @@ Inspect runtime grammar/query resolution and build runtime assets.
 ee do runtime --file path/to/file.rs
 ```
 
+Inspect effective merged runtime languages after layered config merge:
+
+```sh
+ee do runtime languages --file path/to/file.rs
+```
+
+Resolve injected language identifiers through `injection_regex`:
+
+```sh
+ee do runtime --injection-language tsx
+```
+
 Build runtime assets:
 
 ```sh
