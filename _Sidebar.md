@@ -1,0 +1,6 @@
+- [Home](home.md)
+- [Get started in 5 minutes](quickstart.md)
+- [Commands](commands.md)
+- [Shell completions](completions.md)
+- [File utilities](file-utilities.md)
+- [Config and schema](config.md)

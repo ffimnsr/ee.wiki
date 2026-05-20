@@ -1,0 +1,92 @@
+# Commands
+
+## Basic usage
+
+Open files:
+
+```sh
+ee path/to/file.txt
+```
+
+Open or create a file:
+
+```sh
+ee new-file.rs
+```
+
+## Utility commands
+
+`ee` also exposes non-editor utility commands under `do`.
+
+### `ee do doctor`
+
+Show config search precedence and diagnostics for the current working directory.
+
+```sh
+ee do doctor
+```
+
+### `ee do runtime`
+
+Inspect runtime grammar/query resolution and build runtime assets.
+
+```sh
+ee do runtime --file path/to/file.rs
+```
+
+Build runtime assets:
+
+```sh
+ee do runtime build --all
+```
+
+Fetch runtime grammar sources:
+
+```sh
+ee do runtime fetch --all
+```
+
+### `ee do file`
+
+File utilities for fast diagnostics and inspection.
+
+- `ee do file line-check <FILE>`: count line-feed bytes like `wc -l`
+- `ee do file head -n <LINES> <FILE>`: print first lines like `head`
+- `ee do file tail -n <LINES> <FILE>`: print last lines like `tail`
+
+Example:
+
+```sh
+ee do file line-check samples/sample.txt
+
+ee do file head -n 20 samples/sample.txt
+
+ee do file tail -n 20 samples/sample.txt
+```
+
+### `ee do validate`
+
+Validate TOML config syntax and values.
+
+```sh
+ee do validate --config ~/.config/ee/config.toml
+```
+
+Without `--config`, `ee` validates all discovered config layers.
+
+### `ee do completions`
+
+Generate a shell completion script for the selected shell.
+
+```sh
+ee do completions bash
+```
+
+Supported shells include `bash`, `zsh`, `fish`, `powershell`, and `elvish`.
+
+## Commands inside the editor
+
+Inside `ee`, use the command palette or typed commands for editor actions.
+
+- `:complete` or `:completion` — request a completion list from the backend
+- editor command aliases are available for many built-in edit actions
