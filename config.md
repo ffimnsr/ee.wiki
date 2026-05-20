@@ -100,12 +100,117 @@ Each server has the following fields:
 | `language_name` | `string` | required for custom servers | human-readable language label |
 | `command` | `string` | required | executable or command name |
 | `args` | array of strings | `[]` | extra process arguments |
-| `extensions` | array of strings | required | file extensions without dot |
+| `extensions` | array of strings | `[]` | legacy extension fallback and server metadata |
 | `supports_single_file` | `bool` | `true` | whether single-file mode is allowed |
 | `workspace_identifier` | `string` | unset | file that identifies a project root |
 | `enabled` | `bool` | `true` | disable server with `false` |
 | `env` | table | `{}` | env vars for the language server process |
 | `initialization_options` | TOML value | `null` | extra LSP init options |
+
+Preferred routing attaches server ids from languages instead of selecting servers directly by extension:
+
+```toml
+[lsp.servers.typescript]
+language_name = "TypeScript"
+command = "typescript-language-server"
+args = ["--stdio"]
+
+[lsp.servers.eslint]
+language_name = "ESLint"
+command = "vscode-eslint-language-server"
+args = ["--stdio"]
+
+[languages.typescript]
+lsp = ["typescript", "eslint"]
+```
+
+Routing semantics:
+
+- resolved runtime language id wins first
+- `[languages.<id>].lsp` list order is deterministic and defines primary then secondary servers
+- first attached server owns interactive pull-style features such as completion, hover, definition, references, symbols, formatting, and rename
+- all attached servers still receive didOpen/didChange/didSave/didClose and may publish diagnostics
+- when no explicit `lsp` attachment exists for a language, legacy extension fallback still applies
+
+## `languages.<id>` runtime schema
+
+Runtime tree-sitter language configuration lives under `[languages.<id>]`. The `<id>` key is the stable runtime language id used for merged language ownership, query directories, and runtime build output.
+
+Required fields for enabled runtime languages:
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `name` | `string` | required | human-readable display name |
+| `file_types` | array of strings | required | file extensions without leading dot |
+| `grammar` | table | required | grammar library, symbol, and source |
+
+Optional fields:
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `enabled` | `bool` | `true` | disable a runtime language with `false` |
+| `lsp` | array of strings | unset | attached LSP server ids in primary-to-secondary order |
+| `aliases` | array of strings | `[]` | alternate lookup names |
+| `globs` | array of strings | `[]` | path globs checked before file type |
+| `shebangs` | array of strings | `[]` | first-line interpreter markers |
+| `scope` | `string` | `source.<id>` for config-only languages | tree-sitter scope |
+| `query_language` | `string` | `<id>` or built-in language name | query directory name |
+| `content_regex` | `string` | unset | content-based detection |
+| `first_line_regex` | `string` | unset | first-line detection |
+| `injection_regex` | `string` | unset | injection detection |
+| `match_priority` | `integer` | `0` | breaks file-type ownership ties |
+| `supported_query_kinds` | array of strings | all supported kinds | `highlights`, `injections`, `locals`, `tags`, `textobjects`, `indents`, `folds`, `rainbows` |
+
+### `languages.<id>.grammar`
+
+| Field | Type | Default | Notes |
+|---|---|---|---|
+| `library` | `string` | required | shared library stem, for example `tree-sitter-rust` |
+| `symbol` | `string` | required | exported grammar symbol, for example `tree_sitter_rust` |
+| `source` | table | required | exactly one crate or git source |
+
+`grammar.source` must be exactly one of:
+
+```toml
+[languages.gleam.grammar.source.crate]
+name = "tree-sitter-gleam"
+version = "1.0.0"
+```
+
+```toml
+[languages.demo_branch.grammar.source.git]
+url = "https://github.com/example/tree-sitter-demo"
+branch = "main"
+```
+
+```toml
+[languages.demo_tag.grammar.source.git]
+url = "https://github.com/example/tree-sitter-demo"
+tag = "v1.0.0"
+```
+
+```toml
+[languages.demo_rev.grammar.source.git]
+url = "https://github.com/example/tree-sitter-demo"
+rev = "33f12ef0f6f2d9f2fcb6f6c2d69b4eb9b6a0b4d2"
+```
+
+Use `rev` for reproducible release builds. Use `branch` only for local development when moving refs are acceptable.
+
+Runtime workflow:
+
+```sh
+ee do runtime fetch --all
+ee do runtime build --all
+scripts/build-runtime.sh --output-root target/runtime-package
+EE_RUNTIME_DIR="$PWD/target/runtime-package" cargo run -p ee-cli -- path/to/file.rs
+```
+
+Limitations:
+
+- Native grammar code requires a trusted source before workspace config should be allowed to supply it.
+- One effective runtime language owns a file type after config merge; equal-priority duplicates fail closed.
+- LSP server definitions stay under `[lsp.servers.<id>]`, but preferred routing attaches them from `[languages.<id>].lsp`.
 
 ## `keymap` schema
 

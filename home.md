@@ -4,11 +4,11 @@ Welcome to the `ee` wiki. This workspace contains quickstart guides, shell compl
 
 ## Start here
 
-- [Get started in 5 minutes](quickstart.md)
-- [Commands](commands.md)
-- [Shell completions](completions.md)
-- [File utilities](file-utilities.md)
-- [Config and schema](config.md)
+- [Get started in 5 minutes](quickstart)
+- [Commands](commands)
+- [Shell completions](completions)
+- [File utilities](file-utilities)
+- [Config and schema](config)
 
 ## What this wiki covers
 

@@ -46,6 +46,17 @@ Fetch runtime grammar sources:
 ee do runtime fetch --all
 ```
 
+Typical runtime workflow:
+
+```sh
+ee do runtime fetch --all
+ee do runtime build --all
+scripts/build-runtime.sh --output-root target/runtime-package
+EE_RUNTIME_DIR="$PWD/target/runtime-package" cargo run -p ee-cli -- path/to/file.rs
+```
+
+Runtime language definitions come from merged `[languages.<id>]` config. Git grammar sources support `branch`, `tag`, or `rev`; prefer `rev` for reproducible runtime builds. Workspace runtime grammar config should only be trusted when the workspace itself is trusted, because grammar builds execute native code.
+
 ### `ee do file`
 
 File utilities for fast diagnostics and inspection.
