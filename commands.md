@@ -40,6 +40,14 @@ Inspect effective merged runtime languages after layered config merge:
 ee do runtime languages --file path/to/file.rs
 ```
 
+Alias for same merged language listing:
+
+```sh
+ee do language list --dir path/to/project
+```
+
+Listing includes merged config plus fetch/build health. It reports whether staged grammar sources were fetched, whether grammar library loads successfully, and query load summary for each language.
+
 Resolve injected language identifiers through `injection_regex`:
 
 ```sh
