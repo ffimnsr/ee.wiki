@@ -17,6 +17,16 @@ If you want to bypass discovery, use:
 ee --config /path/to/config.toml <file>
 ```
 
+Create a fully commented configuration template without overwriting existing files:
+
+```sh
+# local workspace config: ./.ee.toml
+ee do config init
+
+# user XDG config: $XDG_CONFIG_HOME/ee/config.toml
+ee do config init --global
+```
+
 ## Sample config layout
 
 ```toml
