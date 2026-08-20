@@ -101,6 +101,27 @@ description = "Go to start of file"
 | `lsp` | table | `{}` | LSP server configuration block |
 | `keymap` | table | `{}` | keymap override block |
 
+## OpenRouter agent iteration cap
+
+`ee-openrouter-agent` accepts `--max-iterations <count>` or
+`OPENROUTER_MAX_ITERATIONS=<count>`. The positive value applies to both the
+model–tool loop and total model calls in one orchestrated turn. Default: `16`.
+
+Set it on an agent server through its existing `env` table:
+
+```toml
+[agents]
+enabled = true
+default_agent = "openrouter"
+
+[agents.servers.openrouter]
+command = "ee-openrouter-agent"
+env = { OPENROUTER_MAX_ITERATIONS = "64" }
+```
+
+Larger values permit longer work, increase provider usage, and remain subject
+to other stop conditions such as deadlines and no-progress detection.
+
 ## `lsp.servers.<id>` schema
 
 Each server has the following fields:
