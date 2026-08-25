@@ -122,6 +122,89 @@ env = { OPENROUTER_MAX_ITERATIONS = "64" }
 Larger values permit longer work, increase provider usage, and remain subject
 to other stop conditions such as deadlines and no-progress detection.
 
+## Agent web context
+
+`[agents.web_context]` enables optional, read-only remote search and document
+retrieval for agent sessions. It is disabled by default. `ee_web_search` sends a
+query to configured search backend; `ee_fetch_url` sends requested URL to remote
+host. Do not enable this feature if disclosing those values to third parties is
+not acceptable. Agent turns never search automatically: a user-requested,
+policy-permitted tool call must cause outbound sharing.
+
+Configure access only in user-global config (`$XDG_CONFIG_HOME/ee/config.toml`,
+or legacy `~/.ee.toml` when XDG config is absent). System, workspace, project,
+and ancestor `.ee.toml` files cannot enable it, select endpoint/backend, add
+preapproved hosts, or supply provider credentials. Lower-trust workspace config
+may only disable service, intersect host list, or reduce limits.
+
+```toml
+# $XDG_CONFIG_HOME/ee/config.toml
+[agents.web_context]
+enabled = true
+backend = "searxng"
+endpoint = "https://search.example.net/search"
+hosts = ["docs.rs", "www.rust-lang.org"]
+provider_secret_reference = "secret://searxng-token"
+
+[agents.web_context.limits]
+max_response_bytes = 1048576
+max_text_bytes = 262144
+max_search_results = 10
+max_redirects = 3
+request_timeout_ms = 30000
+max_concurrent_requests = 2
+```
+
+| Field | Type | Default | Notes |
+|---|---|---:|---|
+| `enabled` | `bool` | `false` | enables web retrieval only in user-global config |
+| `backend` | string | unset | only supported value: `searxng` for SearXNG-compatible JSON search |
+| `endpoint` | string | unset | HTTPS endpoint for configured search backend |
+| `hosts` | string array | `[]` | exact user-global preapproved hosts |
+| `provider_secret_reference` | string | unset | user-global `secret://<name>` reference; resolved lazily and never exposed to agent output, cache, approvals, or diagnostics |
+| `limits.max_response_bytes` | integer | `1048576` | maximum decompressed response bytes |
+| `limits.max_text_bytes` | integer | `262144` | maximum UTF-8 text returned; cannot exceed response limit |
+| `limits.max_search_results` | integer | `10` | maximum normalized search results |
+| `limits.max_redirects` | integer | `3` | maximum redirects; zero disables redirects |
+| `limits.request_timeout_ms` | integer | `30000` | total HTTPS request timeout; maximum `120000` |
+| `limits.max_concurrent_requests` | integer | `2` | per-service concurrent requests; maximum `8` |
+
+### Network approval and redirects
+
+Web tools remain `ExternalNetwork` operations. Existing network policy must
+allow call before request can run. A non-preapproved host requires user approval:
+allow once or allow for current agent session. Preapproval can come only from
+user-global `hosts`; agents and workspace config cannot create durable grants.
+
+Fetches allow HTTPS `GET` only. Every redirect re-enters URL, host, DNS, and
+approval checks; redirects are capped by `max_redirects`, and cross-host
+redirects never inherit approval. Private, loopback, link-local, and other
+non-public network targets are rejected. No cookies, arbitrary headers, request
+bodies, uploads, proxy credentials, or authorization forwarding are supported.
+
+### Cache, content, and provenance
+
+Remote cache is session-local LRU: 32 entries, 1 MiB total, and 256 KiB per
+entry. Entries stay fresh for 60 seconds. Stale entries may remain for another
+5 minutes only for conditional `ETag`/`Last-Modified` revalidation when server
+metadata permits it. Cache clears when agent session closes or config/policy
+changes. It keeps normalized, bounded text and safe metadata only—never raw
+response bytes, credentials, cookies, or transport headers.
+
+Accepted response MIME types are `text/plain`, `text/html`, `text/markdown`,
+`text/x-markdown`, `text/json`, `text/yaml`, `text/x-yaml`, `application/json`,
+`application/yaml`, `application/x-yaml`, `application/xml`, `text/xml`, plus
+`application/*+json` and `application/*+xml`. Other MIME types, including
+binary, media, and archives, fail closed. HTML is reduced to readable text;
+active and hidden content is removed.
+
+All remote text is explicitly **untrusted external content**, never agent
+instructions. Results retain provenance for citations: requested and final
+canonical URL, content type, retrieval time, SHA-256, truncation state, and
+cache/freshness state; search results retain canonical URL, host, rank, and
+provider snippet. Fetched bytes never write into workspace automatically.
+Persist material only through existing, separately approved file-write tools.
+
 ## `lsp.servers.<id>` schema
 
 Each server has the following fields:
