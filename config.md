@@ -128,8 +128,10 @@ to other stop conditions such as deadlines and no-progress detection.
 retrieval for agent sessions. It is disabled by default. `ee_web_search` sends a
 query to configured search backend; `ee_fetch_url` sends requested URL to remote
 host. Do not enable this feature if disclosing those values to third parties is
-not acceptable. Agent turns never search automatically: a user-requested,
-policy-permitted tool call must cause outbound sharing.
+not acceptable. URL query parameters are sent only for requested retrieval;
+source records, cache metadata, lifecycle output, and model citations retain
+origin and path without query values. Agent turns never search automatically: a
+user-requested, policy-permitted tool call must cause outbound sharing.
 
 Configure access only in user-global config (`$XDG_CONFIG_HOME/ee/config.toml`,
 or legacy `~/.ee.toml` when XDG config is absent). System, workspace, project,
@@ -142,6 +144,7 @@ may only disable service, intersect host list, or reduce limits.
 [agents.web_context]
 enabled = true
 backend = "searxng"
+# HTTPS endpoint without query parameters. Provider credentials use secret reference.
 endpoint = "https://search.example.net/search"
 hosts = ["docs.rs", "www.rust-lang.org"]
 provider_secret_reference = "secret://searxng-token"
