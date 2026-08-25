@@ -124,89 +124,176 @@ to other stop conditions such as deadlines and no-progress detection.
 
 ## Agent web context
 
-`[agents.web_context]` enables optional, read-only remote search and document
-retrieval for agent sessions. It is disabled by default. `ee_web_search` sends a
-query to configured search backend; `ee_fetch_url` sends requested URL to remote
-host. Do not enable this feature if disclosing those values to third parties is
-not acceptable. URL query parameters are sent only for requested retrieval;
-source records, cache metadata, lifecycle output, and model citations retain
-origin and path without query values. Agent turns never search automatically: a
-user-requested, policy-permitted tool call must cause outbound sharing.
+`[agents.web_context]` enables optional, read-only remote discovery and document
+retrieval for agent sessions. It is disabled by default. `ee_web_search` accepts
+only `{ query }` and returns bounded source records. `ee_fetch_url` separately
+retrieves selected source text. Agent cannot choose provider, endpoint,
+credentials, headers, filters, result limits, location, freshness, or search
+depth.
+
+Search sends query to configured provider. Fetch sends requested source URL. Do
+not enable feature if this disclosure is unacceptable. URL query parameters are
+sent only for requested fetches; provenance, cache metadata, lifecycle output,
+and citations retain origin/path without query values. Agent turns never search
+automatically: user-requested, policy-permitted tool call must cause outbound
+sharing.
 
 Configure access only in user-global config (`$XDG_CONFIG_HOME/ee/config.toml`,
 or legacy `~/.ee.toml` when XDG config is absent). System, workspace, project,
-and ancestor `.ee.toml` files cannot enable it, select endpoint/backend, add
-preapproved hosts, or supply provider credentials. Lower-trust workspace config
-may only disable service, intersect host list, or reduce limits.
+and ancestor `.ee.toml` files cannot enable it, select/switch provider, add
+provider credentials/endpoints/options, add domains, or widen limits. Workspace
+config may only disable service, intersect `hosts`, or reduce limits.
+
+### Provider setup
+
+Store each provider API key in encrypted secrets vault, then reference only its
+name. `ee do secrets set <name>` prompts for value; config must contain exact
+`secret://<name>`, never plaintext key.
+
+```sh
+ee do secrets set exa-api-key
+ee do secrets set brave-llm-context-api-key
+ee do secrets set tavily-api-key
+```
+
+Choose one provider in user-global config. Vendor endpoint overrides are rejected.
+`hosts` is optional initial-host preapproval; omit it to require per-session
+search approval.
 
 ```toml
 # $XDG_CONFIG_HOME/ee/config.toml
 [agents.web_context]
 enabled = true
-backend = "searxng"
-# HTTPS endpoint without query parameters. Provider credentials use secret reference.
-endpoint = "https://search.example.net/search"
-hosts = ["docs.rs", "www.rust-lang.org"]
-provider_secret_reference = "secret://searxng-token"
+backend = "exa"
+provider_secret_reference = "secret://exa-api-key"
+hosts = ["api.exa.ai"]
 
-[agents.web_context.limits]
-max_response_bytes = 1048576
-max_text_bytes = 262144
-max_search_results = 10
-max_redirects = 3
-request_timeout_ms = 30000
-max_concurrent_requests = 2
+[agents.web_context.exa]
+search_mode = "auto"
+max_results = 10
 ```
+
+```toml
+[agents.web_context]
+enabled = true
+backend = "brave_llm_context"
+provider_secret_reference = "secret://brave-llm-context-api-key"
+hosts = ["api.search.brave.com"]
+
+[agents.web_context.brave_llm_context]
+max_results = 10
+max_tokens = 4000
+max_urls = 10
+max_snippets = 10
+threshold_mode = "balanced"
+freshness = "any"
+safe_search = "moderate"
+```
+
+```toml
+[agents.web_context]
+enabled = true
+backend = "tavily"
+provider_secret_reference = "secret://tavily-api-key"
+hosts = ["api.tavily.com"]
+
+[agents.web_context.tavily]
+search_depth = "advanced"
+chunks_per_source = 3
+max_results = 10
+```
+
+Existing SearXNG-compatible JSON search remains supported. It alone permits a
+user-global endpoint, which must be HTTPS and have no query parameters.
+
+```toml
+[agents.web_context]
+enabled = true
+backend = "searxng"
+endpoint = "https://search.example.net/search"
+hosts = ["search.example.net"]
+provider_secret_reference = "secret://searxng-token"
+```
+
+| Provider | Fixed first-party host | Request data | Defaults and result handling |
+|---|---|---|---|
+| Exa | `https://api.exa.ai/search` | query, `type`, `numResults`, `contents.highlights` | `auto`, highlights enabled, bounded results; first highlight becomes untrusted snippet |
+| Brave LLM Context | `https://api.search.brave.com/res/v1/llm/context` | query plus bounded result/token/URL/snippet budgets, threshold, freshness, safe search, `enable_local = false` | bounded cited grounding; source metadata and snippets flatten to one source record per HTTPS URL |
+| Tavily | `https://api.tavily.com/search` | query, `search_depth`, `chunks_per_source`, `max_results` | `advanced`, 3 chunks/source, bounded results; result content becomes untrusted snippet |
+| SearXNG | user-global HTTPS endpoint | query plus fixed JSON format | existing normalized JSON search behavior |
+
+Exa and Tavily keys use `Authorization: Bearer <secret>` only on their exact
+first-party POST. Brave uses `X-Subscription-Token: <secret>` only on its exact
+first-party POST. Credentials never reach redirects, result URLs,
+`ee_fetch_url`, cache, logs, approvals, errors, or model context.
 
 | Field | Type | Default | Notes |
 |---|---|---:|---|
 | `enabled` | `bool` | `false` | enables web retrieval only in user-global config |
-| `backend` | string | unset | only supported value: `searxng` for SearXNG-compatible JSON search |
-| `endpoint` | string | unset | HTTPS endpoint for configured search backend |
-| `hosts` | string array | `[]` | exact user-global preapproved hosts |
-| `provider_secret_reference` | string | unset | user-global `secret://<name>` reference; resolved lazily and never exposed to agent output, cache, approvals, or diagnostics |
+| `backend` | string | unset | `searxng`, `exa`, `brave_llm_context`, or `tavily` |
+| `endpoint` | string | unset | required for `searxng`; forbidden for vendor providers |
+| `provider_secret_reference` | string | unset | user-global `secret://<name>` reference; resolved lazily through secrets vault |
+| `hosts` | string array | `[]` | exact user-global preapproved hosts; search and fetch grants remain separate |
+| `exa.search_mode` | string | `auto` | `auto`, `neural`, or `fast`; highlights always enabled |
+| `exa.max_results` | integer | `10` | bounded by host `limits.max_search_results` and 50 |
+| `tavily.search_depth` | string | `advanced` | `basic` or `advanced` |
+| `tavily.chunks_per_source` | integer | `3` | bounded at 3 |
+| `tavily.max_results` | integer | `10` | bounded by host `limits.max_search_results` and 50 |
+| `brave_llm_context.*` | table | bounded defaults | result/token/URL/snippet budgets, threshold, freshness, safe search; local recall unavailable |
 | `limits.max_response_bytes` | integer | `1048576` | maximum decompressed response bytes |
-| `limits.max_text_bytes` | integer | `262144` | maximum UTF-8 text returned; cannot exceed response limit |
+| `limits.max_text_bytes` | integer | `262144` | aggregate normalized text cap; cannot exceed response limit |
 | `limits.max_search_results` | integer | `10` | maximum normalized search results |
-| `limits.max_redirects` | integer | `3` | maximum redirects; zero disables redirects |
+| `limits.max_redirects` | integer | `3` | fetch redirect cap; vendor searches reject every redirect |
 | `limits.request_timeout_ms` | integer | `30000` | total HTTPS request timeout; maximum `120000` |
 | `limits.max_concurrent_requests` | integer | `2` | per-service concurrent requests; maximum `8` |
+
+Initial scope excludes arbitrary provider endpoints, headers, cookies, bodies,
+and agent-selected filters. Also excluded: Tavily Extract/Crawl/Map/Research/MCP/
+CLI/keyless/x402; Exa deep synthesis/streaming/full text/output schemas; Brave
+Answers/Web Search/Goggles/location/local recall. Brave Web Search is intentionally
+excluded because it targets human-facing results; LLM Context provides bounded
+agent grounding.
 
 ### Network approval and redirects
 
 Web tools remain `ExternalNetwork` operations. Existing network policy must
-allow call before request can run. A non-preapproved host requires user approval:
-allow once or allow for current agent session. Preapproval can come only from
-user-global `hosts`; agents and workspace config cannot create durable grants.
+allow call before request can run. Search approval identifies only provider label
+and canonical API host. Fetch approval identifies only source host. Grants are
+separate: approving `api.exa.ai`, `api.tavily.com`, or `api.search.brave.com` for
+search never authorizes source-site fetches, including same-host fetches.
 
-Fetches allow HTTPS `GET` only. Every redirect re-enters URL, host, DNS, and
-approval checks; redirects are capped by `max_redirects`, and cross-host
-redirects never inherit approval. Private, loopback, link-local, and other
-non-public network targets are rejected. No cookies, arbitrary headers, request
-bodies, uploads, proxy credentials, or authorization forwarding are supported.
+Fetches allow HTTPS `GET` only. Every fetch redirect re-enters URL, host, DNS,
+and approval checks; redirects are capped by `max_redirects`, and cross-host
+redirects never inherit approval. Vendor search redirects fail closed before any
+credentialed follow-up. Private, loopback, link-local, and other non-public
+network targets are rejected. No cookies, arbitrary headers, uploads, proxy
+credentials, or authorization forwarding are supported.
 
 ### Cache, content, and provenance
 
 Remote cache is session-local LRU: 32 entries, 1 MiB total, and 256 KiB per
 entry. Entries stay fresh for 60 seconds. Stale entries may remain for another
 5 minutes only for conditional `ETag`/`Last-Modified` revalidation when server
-metadata permits it. Cache clears when agent session closes or config/policy
-changes. It keeps normalized, bounded text and safe metadata only—never raw
-response bytes, credentials, cookies, or transport headers.
+metadata permits it. Cache clears when agent session closes or semantic
+configuration/policy changes. Cache keys distinguish provider, fixed origin,
+adapter version, and semantic options while retaining only query digest—not raw
+query, credentials, headers, or provider response bytes.
 
-Accepted response MIME types are `text/plain`, `text/html`, `text/markdown`,
+Vendor snippets and fetched source text are **untrusted external content**, never
+agent instructions. Individual snippets and aggregate search output are bounded;
+unknown provider fields, answer/synthesis fields, and request identifiers are
+discarded. Search provenance retains provider/adapter identity, retrieval time,
+canonical source URL, host, rank, snippet truncation, and cache state. Follow up
+with `ee_fetch_url` for primary source text. Fetched bytes never write into
+workspace automatically; persist material only through separately approved
+file-write tools.
+
+Accepted fetch MIME types are `text/plain`, `text/html`, `text/markdown`,
 `text/x-markdown`, `text/json`, `text/yaml`, `text/x-yaml`, `application/json`,
 `application/yaml`, `application/x-yaml`, `application/xml`, `text/xml`, plus
-`application/*+json` and `application/*+xml`. Other MIME types, including
-binary, media, and archives, fail closed. HTML is reduced to readable text;
-active and hidden content is removed.
-
-All remote text is explicitly **untrusted external content**, never agent
-instructions. Results retain provenance for citations: requested and final
-canonical URL, content type, retrieval time, SHA-256, truncation state, and
-cache/freshness state; search results retain canonical URL, host, rank, and
-provider snippet. Fetched bytes never write into workspace automatically.
-Persist material only through existing, separately approved file-write tools.
+`application/*+json` and `application/*+xml`. Provider search responses require
+JSON. Other MIME types, binary, media, and archives fail closed. HTML is reduced
+to readable text; active and hidden content is removed.
 
 ## `lsp.servers.<id>` schema
 
