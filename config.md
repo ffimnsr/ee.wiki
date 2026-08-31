@@ -115,8 +115,14 @@ enabled = true
 default_agent = "openrouter"
 
 [agents.servers.openrouter]
+label = "OpenRouter"
 command = "ee-openrouter-agent"
 env = { OPENROUTER_MAX_ITERATIONS = "64" }
+
+[agents.servers.local]
+label = "Local ACP Agent"
+command = "local-agent"
+args = ["acp"]
 ```
 
 Larger values permit longer work, increase provider usage, and remain subject
