@@ -162,7 +162,7 @@ max_output_bytes = 32768
 timeout_ms = 90000
 ```
 
-External selection is manual-only. Current production Agents composer/UI does not dispatch this resolved selection to host broker, so external critic is presently unavailable there. Automatic external critique also fails closed until host owns enforced read-only sandbox/immutable snapshot proof and adversarial fixtures pass.
+External selection is manual-only. Production Agents composer dispatches exact `/rubber-duck [question]` to host broker, which starts an isolated ephemeral critic process/session, forwards bounded redacted context, verifies report, closes critic, and asks root for one synthesis. UI shows agent identity, extra-call notice, timeout, reported latency/cost, and explicit warning that host-forwarded read-only policy cannot control agent-native tools. Automatic external critique still fails closed until host owns enforced read-only sandbox/immutable-snapshot proof and adversarial fixtures pass.
 
 Provider-advertised model/config choices are per active ACP session, not TOML fields. Inspect with `:agents_config`, then run exact command:
 
