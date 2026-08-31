@@ -101,6 +101,79 @@ description = "Go to start of file"
 | `lsp` | table | `{}` | LSP server configuration block |
 | `keymap` | table | `{}` | keymap override block |
 
+## Agent process examples
+
+Each `[agents.servers.<id>]` is separate configured ACP connection and lazily started subprocess. Same binary can be registered twice with different startup model selection:
+
+```toml
+[agents]
+enabled = true
+default_agent = "fast"
+max_concurrent_prompts = 4
+
+[agents.servers.fast]
+label = "Fast model"
+command = "vendor-acp-agent"
+args = ["--model", "<FAST_MODEL_ID>", "acp"]
+
+[agents.servers.deep]
+label = "Deep model"
+command = "vendor-acp-agent"
+args = ["acp"]
+env = { VENDOR_MODEL = "<DEEP_MODEL_ID>" }
+```
+
+Use `:agents_new fast` or `:agents_new deep`. Bare `:agents_new` selects configured default/sole server, otherwise opens picker. Different ids keep processes, sessions, authentication, and native provider state isolated. Keep secrets out of project config; use provider-secure environment/authentication.
+
+One `ee-openrouter-agent` process can own contrasting root and critic models:
+
+```toml
+[agents.servers.openrouter]
+label = "OpenRouter root + critic"
+command = "ee-openrouter-agent"
+
+[agents.servers.openrouter.env]
+OPENROUTER_MODEL = "<ROOT_MODEL_ID>"
+OPENROUTER_MODEL_FAMILY = "<ROOT_MODEL_FAMILY>"
+OPENROUTER_RUBBER_DUCK_MODEL = "<CRITIC_MODEL_ID>"
+OPENROUTER_RUBBER_DUCK_MODEL_FAMILY = "<CRITIC_MODEL_FAMILY>"
+OPENROUTER_RUBBER_DUCK_MODE = "manual"
+```
+
+`OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. Rubber duck mode defaults to `manual`; `off` and `automatic` also parse, but automatic-default rollout remains replay-gated.
+
+Frontend config can resolve separate external ACP critic selection:
+
+```toml
+[agents.servers.root]
+command = "root-acp-agent"
+args = ["acp"]
+
+[agents.servers.critic]
+command = "critic-acp-agent"
+args = ["acp", "--read-only"]
+
+[agents.rubber_duck]
+mode = "manual"
+external_agent_id = "critic"
+max_calls = 2
+max_context_bytes = 65536
+max_output_bytes = 32768
+timeout_ms = 90000
+```
+
+External selection is manual-only. Current production Agents composer/UI does not dispatch this resolved selection to host broker, so external critic is presently unavailable there. Automatic external critique also fails closed until host owns enforced read-only sandbox/immutable snapshot proof and adversarial fixtures pass.
+
+Provider-advertised model/config choices are per active ACP session, not TOML fields. Inspect with `:agents_config`, then run exact command:
+
+```text
+:agents_config_set <config_id> <value>
+```
+
+ee accepts only active session's advertised ids and select/boolean values. It does not propagate choice to sibling sessions or rewrite process startup config. Composer equivalent: `/config set <config_id> <value>`.
+
+For `/rubber-duck [question]`, automatic trigger/skip policy, privacy, cost/latency, root ownership, external availability, and replay thresholds, see [Parallel agent sessions](../docs/upgrades/parallel-agent-sessions.md#rubber-duck-question).
+
 ## OpenRouter agent iteration cap
 
 `ee-openrouter-agent` accepts `--max-iterations <count>` or
