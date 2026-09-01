@@ -101,6 +101,16 @@ description = "Go to start of file"
 | `lsp` | table | `{}` | LSP server configuration block |
 | `keymap` | table | `{}` | keymap override block |
 
+## External agent setup
+
+Agents support ships in default builds. Run `ee do config setup agent`; build with `--no-default-features` for agent-free binary. Setup fetches current [ACP Registry](https://agentclientprotocol.com/get-started/registry), lists every agent with compatible launch metadata for host platform, and writes selected server under global `[agents.servers.<id>]` config.
+
+For registry binary distributions, setup checks `PATH` first and reuses host executable only when bounded `--version` output reports exact registry version. Package distributions always retain registry-pinned `npx`/`uvx` launch contract; similarly named host commands never replace package runner. Managed binary downloads verify registry SHA-256 when provided, use artifact-specific cache identity, and revalidate complete installed file manifest before reuse. Archive metadata changes under same agent version create separate cache entry. External-agent authentication, billing, model selection, and native provider configuration remain entirely agent-owned. EE stores no provider credentials during registry setup.
+
+EE forwards configured `[mcp.servers]` entries in ACP `session/new`, including native MCP-over-ACP support and stdio fallback for EE proxy. External subprocesses inherit normal host environment plus registry-provided additions, so agents can also discover their own native MCP configuration through standard paths such as `HOME` and `XDG_CONFIG_HOME`. EE does not import, rewrite, or credential-manage agent-native MCP configuration; duplicate server handling remains agent-owned.
+
+Local `~/.local/bin/ee-*-agent` servers remain available in same picker and continue using their own `--ee-config` manifests.
+
 ## Agent process examples
 
 Each `[agents.servers.<id>]` is separate configured ACP connection and lazily started subprocess. Same binary can be registered twice with different startup model selection:
