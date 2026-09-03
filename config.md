@@ -213,25 +213,27 @@ to other stop conditions such as deadlines and no-progress detection.
 
 ## Agent web context
 
-`[agents.web_context]` enables optional, read-only remote discovery and document
-retrieval for agent sessions. It is disabled by default. `ee_web_search` accepts
-only `{ query }` and returns bounded source records. `ee_fetch_url` separately
-retrieves selected source text. Agent cannot choose provider, endpoint,
-credentials, headers, filters, result limits, location, freshness, or search
-depth.
+Read-only web context is enabled by default. `ee_fetch_url` can retrieve an
+approved public HTTPS URL without any search-provider configuration.
+`ee_web_search` accepts only `{ query }` and returns bounded source records when
+a provider is configured; otherwise it returns `web_search_unavailable` without
+making a network request. Agent cannot choose provider, endpoint, credentials,
+headers, filters, result limits, location, freshness, or search depth.
 
-Search sends query to configured provider. Fetch sends requested source URL. Do
-not enable feature if this disclosure is unacceptable. URL query parameters are
-sent only for requested fetches; provenance, cache metadata, lifecycle output,
+Search sends query to configured provider. Fetch sends requested source URL. Set
+`agents.web_context.enabled = false` if this disclosure is unacceptable. URL
+query parameters are sent only for requested fetches; provenance, cache metadata,
+lifecycle output,
 and citations retain origin/path without query values. Agent turns never search
 automatically: user-requested, policy-permitted tool call must cause outbound
 sharing.
 
-Configure access only in user-global config (`$XDG_CONFIG_HOME/ee/config.toml`,
-or legacy `~/.ee.toml` when XDG config is absent). System, workspace, project,
-and ancestor `.ee.toml` files cannot enable it, select/switch provider, add
-provider credentials/endpoints/options, add domains, or widen limits. Workspace
-config may only disable service, intersect `hosts`, or reduce limits.
+Configure search-provider access only in user-global config
+(`$XDG_CONFIG_HOME/ee/config.toml`, or legacy `~/.ee.toml` when XDG config is
+absent). System, workspace, project, and ancestor `.ee.toml` files cannot
+select/switch provider, add provider credentials/endpoints/options, add domains,
+or widen limits. Workspace config may only disable web context, intersect
+`hosts`, or reduce limits.
 
 ### Provider setup
 
