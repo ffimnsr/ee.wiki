@@ -152,6 +152,20 @@ OPENROUTER_RUBBER_DUCK_MODE = "manual"
 
 `OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. Rubber duck mode defaults to `manual`; `off` and `automatic` also parse, but automatic-default rollout remains replay-gated.
 
+The OpenCode agent has its own surface-selection model. One `ee-opencode-agent` process serves exactly one OpenCode surface at a time:
+
+```toml
+[agents.servers.opencode]
+label = "OpenCode Zen"
+command = "ee-opencode-agent"
+
+[agents.servers.opencode.env]
+OPENCODE_SURFACE = "zen"
+OPENCODE_MODEL = "gpt-5.5"
+```
+
+`OPENCODE_SURFACE` accepts `zen` or `go`, both selectors are required, and `OPENCODE_API_KEY` must come from the secure process environment. See [OpenCode agent (Go and Zen)](opencode-agent) for surfaces, endpoint roots, protocol dialects, unsupported models, and credential guarantees.
+
 Frontend config can resolve separate external ACP critic selection:
 
 ```toml
