@@ -33,6 +33,29 @@ setup agent` discovers the binary as a local `ee-*-agent` server in
 Run a second server id with a different surface or model when you want both
 surfaces available; each id keeps its own process and session state.
 
+### Optional second opinion
+
+One more catalog id on the same surface can act as a rubber-duck critic:
+
+```toml
+[agents.servers.opencode.env]
+OPENCODE_SURFACE = "zen"
+OPENCODE_MODEL = "gpt-5.5"
+OPENCODE_CRITIC_MODEL = "kimi-k3"
+OPENCODE_RUBBER_DUCK_MODE = "manual"
+```
+
+The critic must be another documented model on the same surface, from a
+different declared vendor (the critic is contrast, so EE will not pair two
+models from the same vendor). `/rubber-duck` then runs one read-only critique,
+exactly like the OpenRouter agent: the critic reports findings and the root
+model synthesizes them.
+
+`OPENCODE_RUBBER_DUCK_MODE` accepts `off`, `manual` (default), or `automatic`.
+An unusable critic never stops the agent: EE starts root-only and prints one
+bounded stderr warning explaining why. With no critic configured, `/rubber-duck`
+reports that no alternative model is registered.
+
 ## Surfaces
 
 | Surface | Root | Typical use |
@@ -63,6 +86,23 @@ followed by another.
 Run `ee-opencode-agent --print-catalog` for every routable pair with its dialect
 and endpoint, or `ee-opencode-agent --print-route` with `OPENCODE_SURFACE` and
 `OPENCODE_MODEL` set to check one pair.
+
+## Reasoning effort
+
+`OPENCODE_REASONING_EFFORT` accepts `low`, `medium`, or `high` (case-insensitive)
+and is sent only through the field the routed dialect documents:
+
+| Dialect | Request field |
+|---|---|
+| OpenAI Responses | `reasoning.effort` |
+| OpenAI-compatible Chat Completions | `reasoning_effort` |
+| Anthropic Messages | none — EE sends nothing and prints one stderr warning |
+
+The Messages dialect takes a token budget rather than an effort level, and EE
+will not send an unverified field or invent a budget mapping, so those routes
+keep their request shape and say so at startup. Leaving the variable unset (or
+empty) sends the dialect default. An unsupported value is rejected at startup,
+before any request exists.
 
 ## Model ids
 
@@ -96,6 +136,9 @@ security review; it is never reached by falling back to another dialect.
   model, and dialect instead.
 - Setup may store the key in EE's encrypted secret store; EE does not send it
   anywhere except the selected surface.
+- The critic is a second route on the same surface: it uses the same key, the
+  same trust rules, and the same catalog endpoints. Model metadata discovery
+  never selects it.
 
 ## Model metadata discovery
 
