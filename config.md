@@ -103,13 +103,23 @@ description = "Go to start of file"
 
 ## External agent setup
 
-Agents support ships in default builds. Run `ee do config setup agent`; build with `--no-default-features` for agent-free binary. Setup fetches current [ACP Registry](https://agentclientprotocol.com/get-started/registry), lists every agent with compatible launch metadata for host platform, and writes selected server under global `[agents.servers.<id>]` config.
+Agents support ships in default builds. Run `ee do config setup agent` (alias `ee do agent setup`); build with `--no-default-features` for agent-free binary. Setup fetches current [ACP Registry](https://agentclientprotocol.com/get-started/registry), lists every agent with compatible launch metadata for host platform, and writes the selected server under `[agents.servers.<id>]` config.
+
+By default setup targets the workspace config layer (`.ee.toml` in the current directory). The wizard asks for the `[agents.servers.<name>]` key, defaulting to the agent's own id; a custom name lets one binary run as several servers (for example with different model env). Manifest env values flagged as secrets are stored in the encrypted secrets store; only their `secret://` references land in the user config layer (`~/.config/ee/config.toml`), so workspace config never carries machine-local secret material. Pass `--user` to write the complete server definition, including secret references, to the user config layer instead (the pre-scope behavior).
+
+After the server is configured, setup asks whether to enable the rubber duck critic. When enabled, pick a backend: an internal model id (`internal_model_id`) or an external agent server chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup then asks for `manual` or `automatic` mode and writes `[agents.rubber_duck]` (mode plus one backend id; limits keep their defaults unless already set) to the same config layer as the agent server.
 
 For registry binary distributions, setup checks `PATH` first and reuses host executable only when bounded `--version` output reports exact registry version. Package distributions always retain registry-pinned `npx`/`uvx` launch contract; similarly named host commands never replace package runner. Managed binary downloads verify registry SHA-256 when provided, use artifact-specific cache identity, and revalidate complete installed file manifest before reuse. Archive metadata changes under same agent version create separate cache entry. External-agent authentication, billing, model selection, and native provider configuration remain entirely agent-owned. EE stores no provider credentials during registry setup.
 
 EE forwards configured `[mcp.servers]` entries in ACP `session/new`, including native MCP-over-ACP support and stdio fallback for EE proxy. External subprocesses inherit normal host environment plus registry-provided additions, so agents can also discover their own native MCP configuration through standard paths such as `HOME` and `XDG_CONFIG_HOME`. EE does not import, rewrite, or credential-manage agent-native MCP configuration; duplicate server handling remains agent-owned.
 
 Local `~/.local/bin/ee-*-agent` servers remain available in same picker and continue using their own `--ee-config` manifests.
+
+## MCP server setup
+
+Run `ee do config setup mcp` (alias `ee do config setup mcp --user` for the user config layer) to add or remove `[mcp.servers.<id>]` entries interactively. Each server can be `stdio` (command, args, env) or `streamable_http` (url, headers, optional timeout). By default the wizard writes the server definition to the workspace config layer (`.ee.toml`); env/header values prompted as secrets are written only to the user config layer as a split-layer patch (transport plus the secret tables) that the workspace definition completes at merge time — workspace config never carries machine-local secret material. `--user` writes the complete entry, secrets included, to the user config layer. Removing a workspace-scoped server also drops its user-layer patch.
+
+MCP entries merge field-by-field across layers (same transport), so a user-layer patch and a workspace-layer definition for the same id combine; a transport mismatch between layers replaces the entry wholesale. Uncompleted patches stay inert.
 
 ## Agent process examples
 
