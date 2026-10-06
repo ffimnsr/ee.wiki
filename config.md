@@ -105,7 +105,15 @@ description = "Go to start of file"
 
 Agents support ships in default builds. Run `ee do config setup agent` (alias `ee do agent setup`); build with `--no-default-features` for agent-free binary. Setup fetches current [ACP Registry](https://agentclientprotocol.com/get-started/registry), lists every agent with compatible launch metadata for host platform, and writes the selected server under `[agents.servers.<id>]` config.
 
-By default setup targets the workspace config layer (`.ee.toml` in the current directory). The wizard asks for the `[agents.servers.<name>]` key, defaulting to the agent's own id; a custom name lets one binary run as several servers (for example with different model env). Manifest env values flagged as secrets are stored in the encrypted secrets store; only their `secret://` references land in the user config layer (`~/.config/ee/config.toml`), so workspace config never carries machine-local secret material. Pass `--user` to write the complete server definition, including secret references, to the user config layer instead (the pre-scope behavior).
+By default setup targets the workspace config layer (`.ee.toml` in the current directory). The wizard asks for the `[agents.servers.<name>]` key, defaulting to the agent's own id; a custom name lets one binary run as several servers (for example with different model env). Manifest env values flagged as secrets are stored in the encrypted secrets store; only their `secret://` references are written to config, so machine-local secret material never lands in the repository, and workspace setup needs no second config file. Pass `--user` to write the complete server definition, including secret references, to the user config layer instead (the pre-scope behavior).
+
+## Workspace trust
+
+A `secret://` reference written in a workspace `.ee.toml` — agent env, or MCP env/headers — resolves only after you explicitly trust that workspace. On the first open of a workspace whose merged config carries workspace-layer references, ee asks once (VS Code-style) and records the answer host-locally under the platform state directory, never inside the repository. The decision is keyed to the workspace of the file you open (its git root, otherwise its directory), so trust never bleeds between repositories. User-config references are not affected; they resolve without a workspace trust decision. Stdio MCP `env` values must be exact references; MCP HTTP `headers` may be exact references or templates embedding one reference (for example `Authorization = "Bearer secret://mcp-token"`).
+
+- `ee do trust status` prints the recorded decision (`trusted`, `untrusted`, or `undecided`).
+- `ee do trust grant` trusts the current workspace; `ee do trust revoke` records it as untrusted and keeps its references blocked.
+- A missing or unreadable decision denies workspace references: the affected agent launch or MCP server fails closed before any secret value is read, and refused MCP servers show up as failed in the pane. Non-interactive runs never prompt; run `ee do trust grant` to record a decision first.
 
 After the server is configured, setup asks whether to enable the rubber duck critic. When enabled, pick a backend: an internal model id (`internal_model_id`) or an external agent server chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup then asks for `manual` or `automatic` mode and writes `[agents.rubber_duck]` (mode plus one backend id; limits keep their defaults unless already set) to the same config layer as the agent server.
 
@@ -117,7 +125,7 @@ Local `~/.local/bin/ee-*-agent` servers remain available in same picker and cont
 
 ## MCP server setup
 
-Run `ee do config setup mcp` (alias `ee do config setup mcp --user` for the user config layer) to add or remove `[mcp.servers.<id>]` entries interactively. Each server can be `stdio` (command, args, env) or `streamable_http` (url, headers, optional timeout). By default the wizard writes the server definition to the workspace config layer (`.ee.toml`); env/header values prompted as secrets are written only to the user config layer as a split-layer patch (transport plus the secret tables) that the workspace definition completes at merge time — workspace config never carries machine-local secret material. `--user` writes the complete entry, secrets included, to the user config layer. Removing a workspace-scoped server also drops its user-layer patch.
+Run `ee do config setup mcp` (alias `ee do config setup mcp --user` for the user config layer) to add or remove `[mcp.servers.<id>]` entries interactively. Each server can be `stdio` (command, args, env) or `streamable_http` (url, headers, optional timeout). By default the wizard writes the server definition to the workspace config layer (`.ee.toml`); env/header values prompted as secrets are stored in the encrypted secrets store, and only their `secret://` references are written to config, so machine-local secret material never lands in the repository and no second config file is needed. Workspace references resolve only for a trusted workspace (see [Workspace trust](#workspace-trust)); `--user` writes the complete entry to the user config layer, where references resolve without a trust decision. Removing a workspace-scoped server drops that entry; stored secret values are left in the vault and can be removed with `ee do secrets delete`.
 
 MCP entries merge field-by-field across layers (same transport), so a user-layer patch and a workspace-layer definition for the same id combine; a transport mismatch between layers replaces the entry wholesale. Uncompleted patches stay inert.
 
@@ -143,7 +151,7 @@ args = ["acp"]
 env = { VENDOR_MODEL = "<DEEP_MODEL_ID>" }
 ```
 
-Use `:agents_new fast` or `:agents_new deep`. Bare `:agents_new` selects configured default/sole server, otherwise opens picker. Different ids keep processes, sessions, authentication, and native provider state isolated. Keep secrets out of project config; use provider-secure environment/authentication.
+Use `:agents_new fast` or `:agents_new deep`. Bare `:agents_new` selects configured default/sole server, otherwise opens picker. Different ids keep processes, sessions, authentication, and native provider state isolated. Secret references are allowed in workspace config but resolve only for a trusted workspace; user-config references resolve unconditionally.
 
 One `ee-openrouter-agent` process can own contrasting root and critic models:
 
