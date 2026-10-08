@@ -94,7 +94,7 @@ description = "Go to start of file"
 | `insert_final_newline` | `bool` | `false` | add newline at EOF on save |
 | `number_style` | `string` | `absolute` | `absolute`, `relative`, `relative_absolute` |
 | `color_column` | `integer` | unset | hard wrap guide column |
-| `show_visible_whitespace` | `bool` | `false` | render whitespace markers |
+| `show_visible_whitespace` | `bool` | `false` | render whitespace markers: `·` space, `→` tab, `╎` leading, `•` trailing, `␣` non-breaking space, `↵` end of line, `<`/`>` clipped edges; characters are fixed |
 | `indent_guides` | `bool` | `false` | draw a vertical rule at each indent level; rules only ever replace existing leading-whitespace cells, so blank lines stay blank |
 | `indent_guides_max_lines` | `integer` | `300` | safety cap: blocks (functions, scopes) longer than this draw no guides; `0` disables the cap; the per-frame block scan is capped at 4096 lines past the rendered rows on each side |
 | `scroll_offset` | `integer` | unset | minimum rows between cursor and edge |
