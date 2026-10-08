@@ -41,6 +41,8 @@ insert_final_newline = true
 number_style = "relative"
 color_column = 80
 show_visible_whitespace = true
+indent_guides = true
+indent_guides_max_lines = 300
 scroll_offset = 3
 wrap_lines = true
 sign_column = true
@@ -93,6 +95,8 @@ description = "Go to start of file"
 | `number_style` | `string` | `absolute` | `absolute`, `relative`, `relative_absolute` |
 | `color_column` | `integer` | unset | hard wrap guide column |
 | `show_visible_whitespace` | `bool` | `false` | render whitespace markers |
+| `indent_guides` | `bool` | `false` | draw a vertical rule at each indent level |
+| `indent_guides_max_lines` | `integer` | `300` | safety cap: blocks (functions, scopes) longer than this draw no guides; `0` disables the cap |
 | `scroll_offset` | `integer` | unset | minimum rows between cursor and edge |
 | `wrap_lines` | `bool` | `false` | soft wrap long lines |
 | `sign_column` | `bool` | `false` | show sign column margin |
