@@ -1,6 +1,6 @@
 # OpenCode agent (Go and Zen)
 
-`ee-opencode-agent` is one ACP agent server that can talk to either OpenCode
+`ee-agent-opencode` is one ACP agent server that can talk to either OpenCode
 service surface, Zen or Go. Surfaces, models, and protocol dialects are three
 separate decisions, so the agent requires an explicit surface and an exact model
 id before it builds any request.
@@ -18,7 +18,7 @@ default_agent = "opencode"
 
 [agents.servers.opencode]
 label = "OpenCode Zen"
-command = "ee-opencode-agent"
+command = "ee-agent-opencode"
 
 [agents.servers.opencode.env]
 OPENCODE_SURFACE = "zen"
@@ -83,8 +83,8 @@ followed by another.
 | `go` | Anthropic Messages | `minimax-m3`, `qwen3.8-max`, `qwen3.7-plus` | `https://opencode.ai/zen/go/v1/messages` |
 | `go` | OpenAI-compatible Chat Completions | `glm-5.3`, `kimi-k3`, `longcat-2.0`, `deepseek-v4-pro` | `https://opencode.ai/zen/go/v1/chat/completions` |
 
-Run `ee-opencode-agent --print-catalog` for every routable pair with its dialect
-and endpoint, or `ee-opencode-agent --print-route` with `OPENCODE_SURFACE` and
+Run `ee-agent-opencode --print-catalog` for every routable pair with its dialect
+and endpoint, or `ee-agent-opencode --print-route` with `OPENCODE_SURFACE` and
 `OPENCODE_MODEL` set to check one pair.
 
 ## Reasoning effort
@@ -142,7 +142,7 @@ security review; it is never reached by falling back to another dialect.
 
 ## Model metadata discovery
 
-`ee-opencode-agent --discover-models` performs one explicit, bounded request to
+`ee-agent-opencode --discover-models` performs one explicit, bounded request to
 `<surface root>/models` and prints the advertised ids next to their static
 routing status:
 
@@ -161,14 +161,14 @@ payload fields, and the credential, are never printed.
 
 ## Keeping the catalog current
 
-Routing is static data in `crates/ee-opencode-agent/src/routes.rs`, one entry per
-documented model, with fixtures under `crates/ee-opencode-agent/tests/`. When
+Routing is static data in `crates/ee-agent-opencode/src/routes.rs`, one entry per
+documented model, with fixtures under `crates/ee-agent-opencode/tests/`. When
 OpenCode changes availability:
 
 1. update the affected catalog rows from the upstream documentation,
 2. move removed ids to the retired list with the upstream deprecation date,
 3. refresh the request/response fixtures for the affected dialect,
-4. run `cargo test --quiet -p ee-opencode-agent`.
+4. run `cargo test --quiet -p ee-agent-opencode`.
 
 Do not add model-name heuristics, prefix matching, or live-metadata-driven
 routing: a model that is not in the table is rejected on purpose.

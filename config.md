@@ -157,12 +157,12 @@ env = { VENDOR_MODEL = "<DEEP_MODEL_ID>" }
 
 Use `:agents_new fast` or `:agents_new deep`. Bare `:agents_new` selects configured default/sole server, otherwise opens picker. Different ids keep processes, sessions, authentication, and native provider state isolated. Secret references are allowed in workspace config but resolve only for a trusted workspace; user-config references resolve unconditionally.
 
-One `ee-openrouter-agent` process can own contrasting root and critic models:
+One `ee-agent-openrouter` process can own contrasting root and critic models:
 
 ```toml
 [agents.servers.openrouter]
 label = "OpenRouter root + critic"
-command = "ee-openrouter-agent"
+command = "ee-agent-openrouter"
 
 [agents.servers.openrouter.env]
 OPENROUTER_MODEL = "<ROOT_MODEL_ID>"
@@ -174,12 +174,12 @@ OPENROUTER_RUBBER_DUCK_MODE = "manual"
 
 `OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. Rubber duck mode defaults to `manual`; `off` and `automatic` also parse, but automatic-default rollout remains replay-gated.
 
-The OpenCode agent has its own surface-selection model. One `ee-opencode-agent` process serves exactly one OpenCode surface at a time:
+The OpenCode agent has its own surface-selection model. One `ee-agent-opencode` process serves exactly one OpenCode surface at a time:
 
 ```toml
 [agents.servers.opencode]
 label = "OpenCode Zen"
-command = "ee-opencode-agent"
+command = "ee-agent-opencode"
 
 [agents.servers.opencode.env]
 OPENCODE_SURFACE = "zen"
@@ -222,7 +222,7 @@ For `/rubber-duck [question]`, automatic trigger/skip policy, privacy, cost/late
 
 ## OpenRouter agent iteration cap
 
-`ee-openrouter-agent` accepts `--max-iterations <count>` or
+`ee-agent-openrouter` accepts `--max-iterations <count>` or
 `OPENROUTER_MAX_ITERATIONS=<count>`. The positive value applies to both the
 model–tool loop and total model calls in one orchestrated turn. Default: `16`.
 
@@ -235,7 +235,7 @@ default_agent = "openrouter"
 
 [agents.servers.openrouter]
 label = "OpenRouter"
-command = "ee-openrouter-agent"
+command = "ee-agent-openrouter"
 env = { OPENROUTER_MAX_ITERATIONS = "64" }
 
 [agents.servers.local]
