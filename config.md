@@ -533,11 +533,18 @@ Runtime workflow:
 ```sh
 ee do runtime languages --file path/to/file.rs
 ee do runtime --injection-language tsx
-ee do runtime fetch --all
-ee do runtime build --all
+ee do runtime install python      # prebuilt grammar, no toolchain
+# or build from source:
+ee do runtime fetch --language python
+ee do runtime build --language python
 scripts/build-runtime.sh --output-root target/runtime-package
 EE_RUNTIME_DIR="$PWD/target/runtime-package" cargo run -p ee-cli -- path/to/file.rs
 ```
+
+The default release package includes `rust`, `toml`, and `yaml` grammars only.
+Install others with `ee do runtime install <language>` or `--all`; this unpacks
+the signed prebuilt language pack into the user runtime root. The bundled query
+corpus is already complete, so no query download is needed.
 
 Limitations:
 

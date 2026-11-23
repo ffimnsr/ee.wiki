@@ -69,11 +69,26 @@ ee do runtime fetch --all
 Typical runtime workflow:
 
 ```sh
+# Default package (rust, toml, yaml)
+scripts/build-runtime.sh --output-root target/runtime-package
+
+# Full grammar set
 ee do runtime fetch --all
 ee do runtime build --all
-scripts/build-runtime.sh --output-root target/runtime-package
+
+# Install a prebuilt grammar from the release language pack
+# (no compiler, cargo, or git required)
+ee do runtime install python
+ee do runtime install --all
+
 EE_RUNTIME_DIR="$PWD/target/runtime-package" cargo run -p ee-cli -- path/to/file.rs
 ```
+
+The default release runtime ships `rust`, `toml`, and `yaml` only; see
+`scripts/runtime-default-languages.txt`. Other languages come from the
+checksum-verified `ee-language-pack-<version>-<target>.tar.gz` release asset via
+`ee do runtime install <language>`, or build from source with
+`ee do runtime fetch/build --language <language>`.
 
 Runtime language definitions come from merged `[languages.<id>]` config. Git grammar sources support `branch`, `tag`, or `rev`; prefer `rev` for reproducible runtime builds. Workspace runtime grammar config should only be trusted when the workspace itself is trusted, because grammar builds execute native code.
 
