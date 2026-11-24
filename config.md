@@ -119,7 +119,9 @@ A `secret://` reference written in a workspace `.ee.toml` — agent env, or MCP 
 - `ee do trust grant` trusts the current workspace; `ee do trust revoke` records it as untrusted and keeps its references blocked.
 - A missing or unreadable decision denies workspace references: the affected agent launch or MCP server fails closed before any secret value is read, and refused MCP servers show up as failed in the pane. Non-interactive runs never prompt; run `ee do trust grant` to record a decision first.
 
-After the server is configured, setup asks whether to enable the rubber duck critic. When enabled, pick a backend: an internal model id (`internal_model_id`) or an external agent server chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup then asks for `manual` or `automatic` mode and writes `[agents.rubber_duck]` (mode plus one backend id; limits keep their defaults unless already set) to the same config layer as the agent server.
+After the server is configured, setup asks whether to enable the EE-level rubber duck critic. When enabled, it asks for `manual` or `automatic` mode, then the backend: an internal model id (`internal_model_id`) or an external agent server chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup writes `[agents.rubber_duck]` (mode plus one backend id; limits keep their defaults unless already set) to the same config layer as the agent server. The agent's own built-in critic is separate: its model stays in the server section, and its mode sits behind the advanced setup gate.
+
+Agent setup also exposes the opt-in tool approval classifier as `off` (default) or `auto`, plus an optional classifier model slot: `default` uses the root model, and `rubber_duck` uses the configured built-in critic model. Both write `EE_APPROVAL_CLASSIFIER` and `EE_APPROVAL_CLASSIFIER_MODEL` into the agent server environment; leaving the slot blank keeps the agent root model.
 
 For registry binary distributions, setup checks `PATH` first and reuses host executable only when bounded `--version` output reports exact registry version. Package distributions always retain registry-pinned `npx`/`uvx` launch contract; similarly named host commands never replace package runner. Managed binary downloads verify registry SHA-256 when provided, use artifact-specific cache identity, and revalidate complete installed file manifest before reuse. Archive metadata changes under same agent version create separate cache entry. External-agent authentication, billing, model selection, and native provider configuration remain entirely agent-owned. EE stores no provider credentials during registry setup.
 
@@ -172,7 +174,9 @@ OPENROUTER_RUBBER_DUCK_MODEL_FAMILY = "<CRITIC_MODEL_FAMILY>"
 OPENROUTER_RUBBER_DUCK_MODE = "manual"
 ```
 
-`OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. Rubber duck mode defaults to `manual`; `off` and `automatic` also parse, but automatic-default rollout remains replay-gated.
+`OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. The built-in critic mode defaults to `manual`; `off` and `automatic` also parse, but automatic-default rollout remains replay-gated. This built-in critic is independent of the EE-level `[agents.rubber_duck]` critic configured by setup.
+
+Setup also writes the opt-in approval classifier selectors: `EE_APPROVAL_CLASSIFIER=off|auto` (default `off`) and optional `EE_APPROVAL_CLASSIFIER_MODEL=default|rubber_duck`. The model value is a registered agent model slot: `default` is the root model, `rubber_duck` is the configured built-in critic model, and blank also uses the root model.
 
 The OpenCode agent has its own surface-selection model. One `ee-agent-opencode` process serves exactly one OpenCode surface at a time:
 
