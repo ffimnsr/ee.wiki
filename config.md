@@ -5,11 +5,13 @@
 `ee` merges configuration from multiple layers, lowest to highest:
 
 1. `/etc/ee/config.toml`
-2. `$XDG_CONFIG_HOME/ee/config.toml`
+2. `$XDG_CONFIG_HOME/ee/config.toml` and `$XDG_CONFIG_HOME/ee/mcp.json`
 3. legacy `~/.ee.toml` only when XDG config is missing
-4. every ancestor `.ee.toml` from outermost to innermost
+4. every ancestor `.ee.toml`, with `.agents/mcp.json` from the same directory
 
 A `root = true` setting in any `.ee.toml` stops discovery above that file.
+Standard MCP JSON files merge immediately before the `.ee.toml` in the same
+directory, so an explicit `[mcp.servers.<id>]` entry wins on a duplicate id.
 
 If you want to bypass discovery, use:
 
@@ -132,6 +134,8 @@ Local `~/.local/bin/ee-*-agent` servers remain available in same picker and cont
 ## MCP server setup
 
 Run `ee do config setup mcp` (alias `ee do config setup mcp --user` for the user config layer) to add or remove `[mcp.servers.<id>]` entries interactively. Each server can be `stdio` (command, args, env) or `streamable_http` (url, headers, optional timeout). By default the wizard writes the server definition to the workspace config layer (`.ee.toml`); env/header values prompted as secrets are stored in the encrypted secrets store, and only their `secret://` references are written to config, so machine-local secret material never lands in the repository and no second config file is needed. Workspace references resolve only for a trusted workspace (see [Workspace trust](#workspace-trust)); `--user` writes the complete entry to the user config layer, where references resolve without a trust decision. Removing a workspace-scoped server drops that entry. Stored secret values are never deleted automatically: when no config layer defines the server anymore, the wizard prints the exact `ee do secrets delete` commands for its vault entries.
+
+Standard MCP JSON is imported as-is from `$XDG_CONFIG_HOME/ee/mcp.json` and from `.agents/mcp.json` in every workspace directory that participates in `.ee.toml` discovery. The accepted shape is the ecosystem-standard `mcpServers` object used by Claude Desktop, Cursor, FastMCP, and similar clients: a local server has `command`, optional `args`, `env`, `cwd`, and `timeout_ms`; a remote server has `url` plus optional `headers`; `transport` (or its `type` alias) accepts `stdio`, `http`, `streamable-http`, and `streamablehttp` and is otherwise inferred from `command`/`url`. `disabled = true` or `enabled = false` skips an entry. HTTP+SSE is not implemented, so `sse` entries and bare `/sse` URLs are reported and skipped instead of failing the whole file. A relative `cwd` resolves against the workspace directory (for `.agents/mcp.json`) or the ee config directory (for the user file). These files are read-only import layers: ee never rewrites them, and an explicit `[mcp.servers.<id>]` entry from the same or a higher layer wins on a duplicate id. Workspace JSON values keep workspace provenance, so `secret://` references still require a trusted workspace.
 
 MCP entries merge field-by-field across layers (same transport), so a user-layer patch and a workspace-layer definition for the same id combine; a transport mismatch between layers replaces the entry wholesale, and a higher layer that declares a different transport retires the lower layer's server even when its own patch is incomplete. Uncompleted patches stay inert.
 
