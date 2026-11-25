@@ -241,12 +241,22 @@ default_agent = "openrouter"
 label = "OpenRouter"
 command = "ee-agent-openrouter"
 env = { OPENROUTER_MAX_ITERATIONS = "64" }
+protocol = "v1" # stable default; "v2" is Preview and opt-in per agent
 
 [agents.servers.local]
 label = "Local ACP Agent"
 command = "local-agent"
 args = ["acp"]
+protocol = "v2" # requires session.mcp.acp or the [mcp.proxy] stdio fallback
 ```
+
+`protocol` defaults to `v1`. ACP v2 is Preview: it removes the client
+`fs/read_text_file`, `fs/write_text_file`, and `terminal/*` methods. ee replaces
+them with the `ee` MCP tools (`ee_read_text_file`, `ee_write_text_file`,
+`ee_terminal_*`) over `session.mcp.acp` or the stdio `ee --mcp-proxy` fallback,
+and a v2 session with an armed proxy but no MCP route fails closed. v2
+agent-owned command approvals are advisory: ee auto-answers only curated
+safe-read commands and otherwise prompts or rejects.
 
 Larger values permit longer work, increase provider usage, and remain subject
 to other stop conditions such as deadlines and no-progress detection.
