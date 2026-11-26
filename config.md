@@ -117,9 +117,9 @@ By default setup targets the workspace config layer (`.ee.toml` in the current d
 
 A `secret://` reference written in a workspace `.ee.toml` — agent env, or MCP env/headers — resolves only after you explicitly trust that workspace. On the first open of a workspace whose merged config carries workspace-layer references, ee asks once (VS Code-style) and records the answer host-locally under the platform state directory, never inside the repository. The decision is keyed to the workspace of the file you open (its git root, otherwise its directory), so trust never bleeds between repositories. User-config references are not affected; they resolve without a workspace trust decision. Agent env and stdio MCP `env` values take exact `secret://<name>` references only: a value that merely embeds the prefix is rejected, so a mistaken template never reaches a child process unresolved. MCP HTTP `headers` may be exact references or templates embedding exactly one reference (for example `Authorization = "Bearer secret://mcp-token"`); two tokens or an empty name fail closed.
 
-- `ee do trust status` prints the recorded decision (`trusted`, `untrusted`, or `undecided`).
-- `ee do trust grant` trusts the current workspace; `ee do trust revoke` records it as untrusted and keeps its references blocked.
-- A missing or unreadable decision denies workspace references: the affected agent launch or MCP server fails closed before any secret value is read, and refused MCP servers show up as failed in the pane. Non-interactive runs never prompt; run `ee do trust grant` to record a decision first.
+- `ee do agent trust workspace status` prints the recorded decision (`trusted`, `untrusted`, or `undecided`); `ee do trust status` remains an alias.
+- `ee do agent trust workspace grant` trusts the current workspace; `ee do agent trust workspace revoke` records it as untrusted and keeps its references blocked.
+- A missing or unreadable decision denies workspace references: the affected agent launch or MCP server fails closed before any secret value is read, and refused MCP servers show up as failed in the pane. Non-interactive runs never prompt; run `ee do agent trust workspace grant` to record a decision first.
 
 After the server is configured, setup asks whether to enable the EE-level rubber duck critic. When enabled, it asks for `manual` or `automatic` mode, then the backend: an internal model id (`internal_model_id`) or an external agent server chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup writes `[agents.rubber_duck]` (mode plus one backend id; limits keep their defaults unless already set) to the same config layer as the agent server. The agent's own built-in critic is separate: its model stays in the server section, and its mode sits behind the advanced setup gate.
 
@@ -134,6 +134,19 @@ Local `~/.local/bin/ee-*-agent` servers remain available in same picker and cont
 ## MCP server setup
 
 Run `ee do config setup mcp` (alias `ee do config setup mcp --user` for the user config layer) to add or remove `[mcp.servers.<id>]` entries interactively. Each server can be `stdio` (command, args, env) or `streamable_http` (url, headers, optional timeout). By default the wizard writes the server definition to the workspace config layer (`.ee.toml`); env/header values prompted as secrets are stored in the encrypted secrets store, and only their `secret://` references are written to config, so machine-local secret material never lands in the repository and no second config file is needed. Workspace references resolve only for a trusted workspace (see [Workspace trust](#workspace-trust)); `--user` writes the complete entry to the user config layer, where references resolve without a trust decision. Removing a workspace-scoped server drops that entry. Stored secret values are never deleted automatically: when no config layer defines the server anymore, the wizard prints the exact `ee do secrets delete` commands for its vault entries.
+
+For scripted changes use the non-interactive management commands:
+
+```sh
+ee do agent mcp add --id github --command mcp-github --arg serve --env GITHUB_TOKEN=secret://mcp.github.GITHUB_TOKEN
+ee do agent mcp add --user --id remote --url https://mcp.example.test/mcp --header 'Authorization=Bearer secret://mcp-token'
+ee do agent mcp list          # merged effective servers; secrets are never printed
+ee do agent mcp list --user   # user layer only
+ee do agent mcp rm --id github
+ee do agent mcp rm --user --id remote
+```
+
+`add` and `rm` write one config layer per call (`--user` selects the user layer, otherwise the workspace layer). `add` requires either `--command` (stdio) or `--url` (streamable HTTP). Secret-looking env/header names must use a `secret://` reference; a raw value is rejected with guidance to store it via `ee do secrets set`. `list` prints command/URL targets only, strips URL query/fragment data, and never prints env or header values. The older agent-driver MCP server command was renamed to `ee do agent serve-mcp`.
 
 Standard MCP JSON is imported as-is from `$XDG_CONFIG_HOME/ee/mcp.json` and from `.agents/mcp.json` in every workspace directory that participates in `.ee.toml` discovery. The accepted shape is the ecosystem-standard `mcpServers` object used by Claude Desktop, Cursor, FastMCP, and similar clients: a local server has `command`, optional `args`, `env`, `cwd`, and `timeout_ms`; a remote server has `url` plus optional `headers`; `transport` (or its `type` alias) accepts `stdio`, `http`, `streamable-http`, and `streamablehttp` and is otherwise inferred from `command`/`url`. `disabled = true` or `enabled = false` skips an entry. HTTP+SSE is not implemented, so `sse` entries and bare `/sse` URLs are reported and skipped instead of failing the whole file. A relative `cwd` resolves against the workspace directory (for `.agents/mcp.json`) or the ee config directory (for the user file). These files are read-only import layers: ee never rewrites them, and an explicit `[mcp.servers.<id>]` entry from the same or a higher layer wins on a duplicate id. Workspace JSON values keep workspace provenance, so `secret://` references still require a trusted workspace.
 
