@@ -4,4 +4,5 @@
 - [Shell completions](completions)
 - [File utilities](file-utilities)
 - [Config and schema](config)
+- [Agent trust model](agent-trust)
 - [OpenCode agent (Go and Zen)](opencode-agent)

@@ -130,6 +130,84 @@ ee do completions bash
 
 Supported shells include `bash`, `zsh`, `fish`, `powershell`, and `elvish`.
 
+## Agent mode
+
+Agents ship in default builds. The full trust story — workspace trust, authority
+grants, runtime checks, and host-local stores — is documented once in
+[agent-trust.md](agent-trust.md); agent and MCP configuration lives in
+[config.md](config.md).
+
+### `ee do agent shell`
+
+Launch the editor directly into the agents TUI.
+
+### `ee do agent setup`
+
+Discover and configure an installed ACP agent server. Same wizard as
+`ee do config setup agent`; `--user` writes the user config layer instead of
+the workspace layer.
+
+### `ee do trust`
+
+One unified status across every host-local trust store: workspace decision,
+terminal grants, safe-read profiles, MCP grants (with a stale-config flag),
+sandbox backend and policy, approval classifier, and read-only modes — each
+line followed by the exact command that changes it. Bare `ee do trust` and
+`ee do trust status` are the same command.
+
+```sh
+ee do trust
+```
+
+### `ee do agent trust`
+
+Manage host-local workspace and MCP trust grants. Semantics per grant live in
+[agent-trust.md](agent-trust.md).
+
+```sh
+ee do agent trust workspace status
+# trust the workspace; --execute/--unrestricted add terminal opt-ins
+ee do agent trust workspace grant
+ee do agent trust workspace revoke            # --execute removes only terminal
+
+# built-in ee MCP server manifest grant; --execute/--unrestricted add terminal
+ee do agent trust mcp grant --server ee
+
+# external servers: discover, then pin exact tools or the whole advertised list
+ee do agent trust mcp tools --server <id>
+ee do agent trust mcp grant --server <id> --read a --create b
+ee do agent trust mcp grant --server <id> --all-tools
+ee do agent trust mcp status
+ee do agent trust mcp revoke --server <id>
+```
+
+### `ee do agent serve` / `ee do agent serve-mcp`
+
+Headless agent host without the editor: `serve` speaks the remote JSON-RPC
+protocol over stdio (default) or WebSocket with `--listen`; `serve-mcp`
+serves agent control tools to an MCP driver over stdio. Shared flags:
+`--allow-root` (repeatable), `--permission-mode ask|rules|deny`,
+`--audit-log`, `--session-log-dir`.
+
+### `ee do agent mcp add|list|rm`
+
+Scripted MCP server entry management (one config layer per call; `--user`
+selects the user layer). Interactive twin: `ee do config setup mcp`.
+
+### `ee do agent sessions prune`
+
+Prune archived transcripts and provider session logs with `--older-than-days`,
+`--all`, and `--dry-run`.
+
+### `ee do agent harness`
+
+Recursive harness improvement loop (`improve`, `adopt`, `sweep`, `demo`).
+
+### `ee do secrets set|get|list|delete|reset|status`
+
+Manage the host-bound encrypted secrets store backing `secret://`
+references.
+
 ## Commands inside the editor
 
 Inside `ee`, use the command palette or typed commands for editor actions.
