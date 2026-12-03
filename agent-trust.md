@@ -1,34 +1,67 @@
 # Agent trust model
 
-This is the one page for ee agent-mode trust: what the decisions mean, which
-grant lives in which host-local store, and which runtime checks always win.
-Command syntax lives in [commands.md](commands.md); configuration for agents
-and MCP servers lives in [config.md](config.md).
+This is the contract for ee agent-mode trust: what each decision means, which
+authority path answers a prompt, which store holds each permit, and which
+runtime checks always win. Command syntax lives in [commands.md](commands.md);
+configuration for agents and MCP servers lives in [config.md](config.md).
 
-ee is fail-closed: an undecided or untrusted workspace grants nothing, and
-every grant below is inert until the workspace decision is `trusted`.
+ee is fail-closed: an undecided or untrusted workspace makes every ee-owned
+grant inert, and a missing or unreadable decision mints no authority.
 
 Trust is layered, and each layer only narrows what the next layer re-checks:
 
 1. **Workspace trust** — the one decision you make about a repository.
-2. **Authority grants** — optional, host-local, per-workspace pins that skip
-   prompts for bounded, exactly-pinned operations.
+2. **Authority permits** — optional host-local pins plus ACP permission rules
+   that can skip a prompt for a bounded identity.
 3. **Runtime checks** — modes, permission rules, safeguards, and the sandbox,
-   which outrank every grant.
+   which outrank every permit.
 
-`ee do trust` prints the whole picture at once: every layer, every store, the
-sandbox backend, and the exact command that changes each line.
+## Permit mechanisms at a glance
+
+Two prompt paths meet in agent mode. Saved permits from both paths live in
+the same workspace trust document; configured ACP rules stay in config:
+
+- **Host bridge authority** — ee validates an ee-owned operation and asks you.
+  Bridge "Allow always" and `/permissions` rules write the workspace trust
+  document.
+- **Agent-owned ACP permission authority** — the external agent asks whether it
+  may run its own tool call. `[agents.permissions]` answers from config, and a
+  saved ACP "Always" decision writes a workspace- and agent-scoped rule into
+  the same trust document.
+
+| Mechanism | Answers | Scope | Store | Revoke | Workspace trust gates it? |
+|---|---|---|---|---|---|
+| Workspace decision | every ee-owned grant | workspace | `$state/ee/trust/<hex>.toml` `[decision]` | `ee do trust workspace revoke` | — |
+| Bridge "Allow always" / `/permissions` rule | ee-owned host bridge prompts | workspace | same document `[rules]` | `/permissions revoke <id>`, `/permissions reset confirm` | yes |
+| Terminal execution grant | native ACP terminal requests | workspace | same document `[decision]` | `ee do trust terminal revoke` | yes |
+| MCP server grant | exact pinned MCP tools | workspace + server + schema digest | same document `[mcp]` | `ee do trust mcp revoke --server <id>` | yes |
+| In-editor `/approval` | ee-owned host bridge prompts only | one session | memory only | `/approval default` or a new session | no; it is a session switch, not a durable permit |
+| `[agents.permissions]` allow/ask/deny | agent-owned `session/request_permission` | host-global config | `ee.toml` | edit config | no; evaluated before the pane prompt |
+| ACP permission "Always" | agent-owned `session/request_permission` | workspace + agent | same trust document `[rules]` (`acp_permission_rules`) | `/permissions revoke <id>`, `/permissions reset confirm` | yes |
+
+`$state` is the platform state directory; see
+[Host-local stores](#host-local-stores) for the exact resolution chain.
+
+`ee do trust` and `/permissions` both build the same effective-authority
+report: the workspace decision, terminal grants, effective MCP grants (stored
+and auto-followed), configured and saved ACP permission rows with their scope,
+alignment, classifier state per configured agent, remote permission mode, and
+the sandbox policy plus backend readiness. Status redacts ACP rule resources:
+it never prints command arguments, paths, URLs, or secret values from saved
+permits. The in-editor report additionally names the active session-local
+`/approval` value and marks it `session-only, not persisted`.
 
 ## 1. Workspace trust decision
 
-A `secret://` reference written in a workspace `.ee.toml` (agent env, or MCP
-env/headers) resolves only after you explicitly trust that workspace. On the
-first open of a workspace whose merged config carries workspace-layer
-references, ee asks once (VS Code-style) and records the answer host-locally,
-never inside the repository. The decision is keyed to the workspace of the
-file you open (its git root, otherwise its directory), so trust never bleeds
-between repositories. User-config references resolve without a workspace
-decision.
+When agents are enabled and no decision is recorded, ee asks once on first
+open whether to trust the workspace (VS Code-style), independent of whether
+the merged config carries workspace-layer references, and records the answer
+host-locally, never inside the repository. The prompt explains both effects:
+secret references resolve only when trusted, and trust enables the
+application-owned safe-read profiles and Always options. The decision is keyed
+to the workspace of the file you open (its git root, otherwise its directory),
+so trust never bleeds between repositories. User-config references resolve
+without a workspace decision.
 
 ```sh
 ee do trust workspace status   # prints trusted / untrusted / undecided
@@ -36,25 +69,27 @@ ee do trust workspace grant     # trust the current workspace
 ee do trust workspace revoke    # record untrusted; keep refs blocked
 ```
 
-- A missing or unreadable decision denies workspace references: the affected
-  agent launch or MCP server fails closed before any secret value is read,
-  and refused MCP servers show up as failed in the pane.
-- Non-interactive runs never prompt; run
-  `ee do trust workspace grant` to record a decision first.
+- A missing or unreadable decision denies workspace references and every
+ee-owned grant: the affected agent launch or MCP server fails closed before
+any secret value is read, and refused MCP servers show up as failed in the
+pane.
+- Non-interactive runs never prompt. With workspace references they fail
+closed with the CLI guidance; without references they stay fail-closed and the
+pane shows the pending trust decision as a one-time notice.
 - The decision is the outer gate for every grant in layer 2: withdrawing
   trust makes all grants inert on the next session.
 
 ## 2. Authority grants
 
-All grants are host-local, owner-only, and bound to the canonical workspace
-identity. Repository files never create authority; profile names, tier
-names, and the built-in manifest are application-owned.
+All ee-owned grants in this section are host-local, owner-only, and bound to
+the canonical workspace identity. Repository files never create authority;
+profile names, tier names, and the built-in manifest are application-owned.
 
 | Grant | Command | Store |
 |---|---|---|
 | Safe-read profiles (`mcp_safe_read`, `git_readonly`, `terminal_readonly`) | auto-follows the `trusted` decision — no command | effective only, never persisted |
-| Simple terminal execution | `ee do trust workspace grant --execute` or the first-use prompt's `Always: terminal commands in this workspace` | `[decision]` section |
-| Unrestricted terminal execution | `ee do trust workspace grant --unrestricted` | same section |
+| Simple terminal execution | `ee do trust terminal grant` or the first-use prompt's `Always: terminal commands in this workspace` | `[decision]` section |
+| Unrestricted terminal execution | `ee do trust terminal grant --unrestricted` | same section |
 | Built-in `ee` MCP manifest | auto-follows the `trusted` decision; `ee do trust mcp grant --server ee [--execute\|--unrestricted]` adds terminal pins | `[mcp]` section |
 | External server tool pins | `ee do trust mcp grant --server <id> ...` | same document |
 
@@ -92,7 +127,7 @@ prompt.
 Plain workspace trust never authorizes arbitrary command execution. The
 separate opt-in applies only to native ACP v1 `terminal/create`:
 
-- `--execute` auto-spawns only commands that normalize to a simple
+- `ee do trust terminal grant` auto-spawns only commands that normalize to a simple
   executable + argv (no shell syntax, shell wrappers, or leading environment
   assignments), where the executable is a bare `PATH` name, the canonical
   cwd stays inside the primary workspace root, every path-like argv operand
@@ -105,20 +140,20 @@ separate opt-in applies only to native ACP v1 `terminal/create`:
   prompt or deny. A leading `cd <absolute workspace directory> &&` is
   normalized for eligibility; the host still executes the original command
   line.
-- `--unrestricted` relaxes only the command-shape checks: any native ACP v1 terminal
+- `ee do trust terminal grant --unrestricted` relaxes only the command-shape checks: any native ACP v1 terminal
   command text, including pipes, redirects, globs, and shell wrappers,
   auto-runs when the workspace is trusted, the agent mode is not read-only,
   and the request does not originate from MCP. Auto-run commands still go
   through the OS terminal sandbox whenever
   `[agents.terminal_sandbox].mode` is not `off`; with `mode = "off"` they run
   unsandboxed, so do not combine the two unless you accept arbitrary command
-  execution with your account. `--unrestricted` never covers MCP
+  execution with your account. `ee do trust terminal grant --unrestricted` never covers MCP
   `ee_terminal_create` or ACP v2 agent-owned command permissions.
 
 The first native terminal request in a trusted, non-read-only session
 prompts once with `Always: terminal commands in this workspace`; answering
 it persists the simple terminal opt-in on the workspace trust document, and
-revoking the opt-in restores both the prompt and the offer.
+`ee do trust terminal revoke` restores both the prompt and the offer.
 
 Neither grant is a sandbox by itself: accepted commands run with your user
 account and can reach anything that account can reach. Operand containment
@@ -182,6 +217,11 @@ ee do trust mcp revoke --server <id>
 - **ACP session modes** are the only axis that decides which tool classes
   exist; the vocabulary table below maps every axis to its effect on reads,
   writes, execute, and delegates.
+- **ACP permission rules** (`[agents.permissions]` plus saved "Always" rules)
+  answer agent-owned `session/request_permission` requests before the pane
+  sees them: explicit deny always wins, a configured ask (mandatory confirm)
+  next, then a configured allow, then a saved workspace allow. Saved rules are
+  workspace- and agent-scoped and inert unless the workspace is trusted.
 - **Permission rules, persistent and session denies, and mandatory
   confirms** outrank every grant.
 - **Session modes gate every grant.** Server grants (stored or
@@ -206,25 +246,41 @@ ee do trust mcp revoke --server <id>
 
 ## 4. Mode and permission vocabulary
 
-Five configuration axes and the in-editor switch meet in agent mode; only the
-first decides which tool classes exist. The rest narrow that decision, shortcut a prompt inside
-it, or answer remote approvals. "Delegates" means the agent's own
-subagent-delegation class, not the approval UI.
+Six configuration axes and the in-editor switch meet in agent mode; only the
+first decides which tool classes exist. The rest narrow that decision, shortcut
+a prompt inside it, or answer remote approvals. "Delegates" means the agent's
+own subagent-delegation class, not the approval UI.
 
 | Axis | Values (default) | Reads | Writes | Execute | Delegates | Set by |
 |---|---|---|---|---|---|---|
-| **ACP session mode** | `ask`, `plan`, `write` (agent's current mode) | allowed in every mode | only `write`; trusted grants stay inert in ask/plan | only `write` | only `write` | `/mode` or ACP `session/set_mode` |
-| **`agents.read_only_modes`** | mode names, default `["ask", "plan"]` | unaffected | listed modes lose trusted write auto-approval and server-grant write consumption | listed modes never auto-run trusted terminal commands | not changed by this axis; the session mode owns it | user config `[agents] read_only_modes`; repository layers may add modes, never remove |
+| **ACP session mode** | `ask`, `plan`, `write` (agent's current mode) | allowed in every mode | only `write`; ask and plan share the read-only tool policy (plan only adds planning); trusted grants stay inert in read-only or unclassified modes | only `write` | only `write` | `/mode` or ACP `session/set_mode` |
+| **`agents.read_only_modes`** | mode ids, default `["ask", "plan"]` | unaffected | built-in `ask`/`plan` are always read-only; listed custom ids are read-only; any other advertised id is unclassified and fails closed for trusted writes and server-grant write consumption | same classification; unclassified ids never auto-run trusted terminal commands | not changed by this axis; the session mode owns it | user config `[agents] read_only_modes`; repository layers may add modes, never remove; an explicit empty list opts every advertised mode into trusted auto-approval |
 | **Headless `--permission-mode`** | `ask` (default), `rules`, `deny` | unaffected | `ask` surfaces the request to the client (timeout denies); `rules` lets only stored rules/profiles answer, unmatched waits then denies; `deny` refuses immediately | same as writes | unchanged; session mode still decides | `serve`/`serve-mcp --permission-mode` or `[agents] remote_permission_mode` |
 | **Orchestrator `ApprovalMode`** | `Ask`, `Never` (derived) | unaffected | `Ask` lets host-approved side effects reach the editor bridge; `Never` denies them before any client request | same as writes | unaffected | derived from `ToolPolicy.allow_host_approved_side_effects`; ask/plan set it false, not a user setting |
-| **`EE_APPROVAL_CLASSIFIER`** | `off` (default), `auto` | a `low` verdict may skip the prompt | only in a trusted non-read-only session; medium/high still prompt | `low` execute is forced through the OS sandbox | not classified; delegation keeps its normal gate | `ee do config setup agent`, or the server env var; built-in orchestrator binaries only |
-| **In-editor `/approval`** | `default`, `autopilot`, `bypass` | unaffected | `autopilot` auto-answers validated workspace create/modify writes; `bypass` auto-answers every normalized pending operation after its confirmation | `autopilot` auto-answers terminal requests that match a known profile; `bypass` as above | unaffected | `/approval` in the agent pane, per session |
+| **`EE_APPROVAL_CLASSIFIER`** | `off` (default), `auto` | a `low` verdict may skip the prompt | only in a trusted writable-mode session (unclassified ids fail closed); medium/high still prompt | `low` execute is forced through the OS sandbox | not classified; delegation keeps its normal gate | `ee do config setup agent`, or the server env var; built-in orchestrator binaries only |
+| **`[agents.permissions]`** | `allow`, `ask`, `deny` (unset asks) | a configured allow answers the agent's own request; deny blocks it | a configured allow answers the agent's own write request | a configured allow answers the agent's own execute request; ee does not inspect the command effect | unchanged; the session mode still decides what the agent attempts | `ee.toml` `[agents.permissions]`; repository layers may add deny rules only |
+| **In-editor `/approval`** | `default`, `autopilot`, `bypass` | unaffected | host bridge prompts only: `autopilot` auto-answers validated workspace create/modify writes; `bypass` auto-answers every normalized pending host bridge operation after its confirmation | host bridge prompt only: `autopilot` auto-answers terminal requests that match a known profile; `bypass` as above; agent-owned ACP permissions are unaffected | unaffected | `/approval` in the agent pane, per session |
 
 Every row leaves the following unchanged: workspace trust as the outer gate,
 protected paths, built-in safeguards, mandatory confirms, persistent and
 session denies, and the terminal sandbox. A deny rule or
 `--permission-mode deny` always wins over a mode, grant, classifier verdict,
 or `/approval` setting.
+
+`ask` and `plan` are intentionally one read-only tool policy; `plan` only adds
+planning behavior. ee classifies each active mode id from that capability
+contract: built-in `ask`/`plan` are read-only, `write` is writable, ids listed
+in `agents.read_only_modes` are read-only, and every other advertised id is
+unclassified and fails closed for trusted writes and terminal until it is
+classified. An explicit empty `read_only_modes` is the documented opt-out:
+every advertised mode then permits trusted auto-approval. Status prints these
+axes as `agent session mode`, `host tool approvals`, `approval alignment`,
+`approval classifier`, `remote permission mode`, and `acp configured rules`;
+each line names only the axis it controls.
+
+`/approval` never answers an agent-owned `session/request_permission` prompt;
+`[agents.permissions]` and saved ACP "Always" rules do. The ACP session mode
+still decides which tools the agent may attempt.
 
 ## Terminal sandbox detail
 
@@ -275,14 +331,20 @@ does not cover language servers, proc macros, tasks, plugins, the regular
 terminal, or commands you run later. Kernel/OS bugs and over-broad grants
 remain; use narrow write paths and deny network by default.
 
-## Host-local store
+## Host-local stores
+
+There is one durable permit store in agent mode: the per-workspace trust
+document. Configured `[agents.permissions]` rules are ordinary config, and the
+legacy global saved-permission file is imported into the document once.
+
+### Workspace trust document
 
 One owner-only document per canonical workspace identity holds three clearly
 separated sections behind a single `schema_version = 1` line:
 
 | Section | Holds | Written by |
 |---|---|---|
-| `[decision]` | workspace decision + terminal grants | `trust workspace grant/revoke`, the first-open prompt, and the in-editor "Always: terminal commands in this workspace" option |
+| `[decision]` | workspace decision + terminal grants | `trust workspace grant/revoke` (decision), `trust terminal grant/revoke` (terminal authority), the first-open prompt, and the in-editor "Always: terminal commands in this workspace" option |
 | `[rules]` | persistent rules | in-editor "Allow always" / "Deny for this workspace" |
 | `[mcp]` | MCP server grants | `trust mcp grant` and the in-editor "Trust MCP server (pinned tools)" option |
 
@@ -294,18 +356,50 @@ sections, and corrupt or wrong-identity documents fail closed.
 
 `$state` resolves as `XDG_STATE_HOME`, else `dirs::state_dir()`, else
 `dirs::data_local_dir()`, else `dirs::data_dir()`, joined with `ee/`
-(`crates/xi-core-lib/src/paths.rs::user_state_dir`). The in-editor approval
-prompts write the same document the CLI writes; there is no second trust
+(`crates/xi-core-lib/src/paths.rs::user_state_dir`). The in-editor bridge
+approval prompts ("Allow always" and "Deny for this workspace") write the
+`[rules]` section of the same document the CLI writes, and the terminal
+first-use "Always" option writes `[decision]`. There is no second bridge
 vocabulary in the UI.
+
+### ACP saved permissions
+
+Agent-owned ACP permission prompts can offer an "Always" option. Selecting it
+on a trusted workspace writes a workspace- and agent-scoped allow rule to the
+unified trust document under `acp_permission_rules`; the rule is keyed by
+workspace identity, agent id, normalized action/resource, and the ACP target
+identity version.
+
+- `/permissions list` shows the rule with `matcher:acp-permission` and its
+  agent; `/permissions revoke <id>` removes it and `/permissions reset confirm`
+  clears it with every other workspace rule.
+- Revoking workspace trust makes saved ACP rules inert immediately; ee reloads
+  the host permission rules on trust change.
+- An undecided or untrusted workspace never offers the "Always" option. Only
+  once/session/deny remain.
+- Status redacts the rule resource; it never prints command arguments, paths,
+  URLs, or secret values.
+
+Earlier ee versions persisted these rules in a global
+`$XDG_CONFIG_HOME/ee/agent-permissions.json`. The first load imports that file
+once as **disabled** rows with source `legacy-import`, removes the file, and
+shows `acp legacy import: N disabled row(s)` in status. A disabled legacy row
+grants nothing until the user re-approves it in the workspace.
 
 ## What trust is not
 
 - **Not a sandbox.** A grant only skips a prompt; the process still runs with
   your user account. The OS sandbox is the only containment, and it is
   terminal/agent-process scoped, not an account boundary.
-- **External ACP agents are out of scope.** Agents such as opencode spawn
-  and own their own MCP servers and tool calls; no ee grant is enforced
-  there. An ee MCP gateway is future work.
-- **Repository configuration cannot create authority.** Profile names,
-  tiers, and the built-in manifest are application-owned; a checked-in
-  `.ee.toml` can never add commands or tools to a grant.
+- **External ACP agents own their tool execution.** ee brokers their
+  `session/request_permission` calls: host-global `[agents.permissions]` rules
+  and saved workspace-scoped "Always" decisions are evaluated before the pane
+  shows a prompt. ee does not spawn or control the agent's own MCP servers,
+  cannot inspect what an agent-owned command does after it runs, and cannot
+  enforce a grant on a tool call the agent performs without asking. An ee MCP
+  gateway that enforces grants for external agents' MCP servers is future work.
+- **Repository configuration cannot create authority.** Profile names, tiers,
+  and the built-in manifest are application-owned; a checked-in `.ee.toml` can
+  never add commands or tools to a grant. Repository layers may add
+  `[agents.permissions]` deny rules only; allow or ask rules from a repository
+  layer are ignored with a warning.
