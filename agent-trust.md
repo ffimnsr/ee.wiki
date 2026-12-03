@@ -31,16 +31,16 @@ between repositories. User-config references resolve without a workspace
 decision.
 
 ```sh
-ee do agent trust workspace status   # prints trusted / untrusted / undecided
-ee do agent trust workspace grant     # trust the current workspace
-ee do agent trust workspace revoke    # record untrusted; keep refs blocked
+ee do trust workspace status   # prints trusted / untrusted / undecided
+ee do trust workspace grant     # trust the current workspace
+ee do trust workspace revoke    # record untrusted; keep refs blocked
 ```
 
 - A missing or unreadable decision denies workspace references: the affected
   agent launch or MCP server fails closed before any secret value is read,
   and refused MCP servers show up as failed in the pane.
 - Non-interactive runs never prompt; run
-  `ee do agent trust workspace grant` to record a decision first.
+  `ee do trust workspace grant` to record a decision first.
 - The decision is the outer gate for every grant in layer 2: withdrawing
   trust makes all grants inert on the next session.
 
@@ -53,10 +53,10 @@ names, and the built-in manifest are application-owned.
 | Grant | Command | Store |
 |---|---|---|
 | Safe-read profiles (`mcp_safe_read`, `git_readonly`, `terminal_readonly`) | auto-follows the `trusted` decision — no command | effective only, never persisted |
-| Simple terminal execution | `ee do agent trust workspace grant --execute` or the first-use prompt's `Always: terminal commands in this workspace` | `$state/ee/workspace-trust/<hex>.toml` |
-| Unrestricted terminal execution | `ee do agent trust workspace grant --unrestricted` | same document |
-| Built-in `ee` MCP manifest | auto-follows the `trusted` decision; `ee do agent trust mcp grant --server ee [--execute\|--unrestricted]` adds terminal pins | `$state/ee/mcp-trust/<hex>.toml` |
-| External server tool pins | `ee do agent trust mcp grant --server <id> ...` | same document |
+| Simple terminal execution | `ee do trust workspace grant --execute` or the first-use prompt's `Always: terminal commands in this workspace` | `[decision]` section |
+| Unrestricted terminal execution | `ee do trust workspace grant --unrestricted` | same section |
+| Built-in `ee` MCP manifest | auto-follows the `trusted` decision; `ee do trust mcp grant --server ee [--execute\|--unrestricted]` adds terminal pins | `[mcp]` section |
+| External server tool pins | `ee do trust mcp grant --server <id> ...` | same document |
 
 `$state` is the platform state directory; see
 [Host-local stores](#host-local-stores) for the exact resolution chain.
@@ -131,7 +131,7 @@ network client) does internally.
 A `trusted` workspace already covers the pinned tool surface of the
 built-in `ee` server: reads dispatch in every mode and writes when the
 session is not read-only, with no stored grant. An explicit
-`ee do agent trust mcp grant --server ee [--execute\|--unrestricted]`
+`ee do trust mcp grant --server ee [--execute\|--unrestricted]`
 still adds terminal pins on the selected transport
 (`--transport stdio|acp|all`, default `all`) the grant covers every pinned
 read tool plus every workspace write tool in the stable `ee` manifest:
@@ -157,10 +157,10 @@ discovered first and pinned by exact advertised tool name, input-schema
 digest, category, and transport fingerprint at grant time:
 
 ```sh
-ee do agent trust mcp tools --server <id>          # discovery; never required later
-ee do agent trust mcp grant --server <id> --read a --create b   # exact tiers
-ee do agent trust mcp grant --server <id> --all-tools  # every advertised tool as `any`
-ee do agent trust mcp revoke --server <id>
+ee do trust mcp tools --server <id>          # discovery; never required later
+ee do trust mcp grant --server <id> --read a --create b   # exact tiers
+ee do trust mcp grant --server <id> --all-tools  # every advertised tool as `any`
+ee do trust mcp revoke --server <id>
 ```
 
 - Tiers: `read` runs whenever reads are allowed (Ask/Plan/Write after scope
@@ -179,9 +179,9 @@ ee do agent trust mcp revoke --server <id>
 
 ## 3. Runtime checks that always win
 
-- **Session modes** `ask` / `plan` / `write` (ACP `session/set_mode`): Ask
-  and Plan are read-only (`agents.read_only_modes`, default `ask`/`plan`);
-  only Write admits trusted writes, executes, and delegates.
+- **ACP session modes** are the only axis that decides which tool classes
+  exist; the vocabulary table below maps every axis to its effect on reads,
+  writes, execute, and delegates.
 - **Permission rules, persistent and session denies, and mandatory
   confirms** outrank every grant.
 - **Session modes gate every grant.** Server grants (stored or
@@ -199,13 +199,32 @@ ee do agent trust mcp revoke --server <id>
 - **ACP v2 agent-process containment** is the separate opt-in
   `[agents.sandbox] mode = "workspace-write"`; without it, v2 command
   permissions stay on the curated `safe_read`/ask path.
-- **Approval classifier** (`EE_APPROVAL_CLASSIFIER=auto`, default `off`): a
-  `low`-risk verdict auto-dispatches one call without a prompt only for
-  built-in orchestrator binaries (`ee-agent-opencode`,
-  `ee-agent-openrouter`) on a trusted workspace in a non-read-only mode.
-  Classifier-approved terminal commands are forced through the OS sandbox.
-  The classifier never overrides safeguards, persistent denies, or
-  mandatory confirms.
+- **Approval classifier** (`EE_APPROVAL_CLASSIFIER`) is an approval shortcut
+  inside the active mode, never a mode of its own; its row in the vocabulary
+  table states the limits. It never overrides safeguards, persistent denies,
+  or mandatory confirms.
+
+## 4. Mode and permission vocabulary
+
+Five configuration axes and the in-editor switch meet in agent mode; only the
+first decides which tool classes exist. The rest narrow that decision, shortcut a prompt inside
+it, or answer remote approvals. "Delegates" means the agent's own
+subagent-delegation class, not the approval UI.
+
+| Axis | Values (default) | Reads | Writes | Execute | Delegates | Set by |
+|---|---|---|---|---|---|---|
+| **ACP session mode** | `ask`, `plan`, `write` (agent's current mode) | allowed in every mode | only `write`; trusted grants stay inert in ask/plan | only `write` | only `write` | `/mode` or ACP `session/set_mode` |
+| **`agents.read_only_modes`** | mode names, default `["ask", "plan"]` | unaffected | listed modes lose trusted write auto-approval and server-grant write consumption | listed modes never auto-run trusted terminal commands | not changed by this axis; the session mode owns it | user config `[agents] read_only_modes`; repository layers may add modes, never remove |
+| **Headless `--permission-mode`** | `ask` (default), `rules`, `deny` | unaffected | `ask` surfaces the request to the client (timeout denies); `rules` lets only stored rules/profiles answer, unmatched waits then denies; `deny` refuses immediately | same as writes | unchanged; session mode still decides | `serve`/`serve-mcp --permission-mode` or `[agents] remote_permission_mode` |
+| **Orchestrator `ApprovalMode`** | `Ask`, `Never` (derived) | unaffected | `Ask` lets host-approved side effects reach the editor bridge; `Never` denies them before any client request | same as writes | unaffected | derived from `ToolPolicy.allow_host_approved_side_effects`; ask/plan set it false, not a user setting |
+| **`EE_APPROVAL_CLASSIFIER`** | `off` (default), `auto` | a `low` verdict may skip the prompt | only in a trusted non-read-only session; medium/high still prompt | `low` execute is forced through the OS sandbox | not classified; delegation keeps its normal gate | `ee do config setup agent`, or the server env var; built-in orchestrator binaries only |
+| **In-editor `/approval`** | `default`, `autopilot`, `bypass` | unaffected | `autopilot` auto-answers validated workspace create/modify writes; `bypass` auto-answers every normalized pending operation after its confirmation | `autopilot` auto-answers terminal requests that match a known profile; `bypass` as above | unaffected | `/approval` in the agent pane, per session |
+
+Every row leaves the following unchanged: workspace trust as the outer gate,
+protected paths, built-in safeguards, mandatory confirms, persistent and
+session denies, and the terminal sandbox. A deny rule or
+`--permission-mode deny` always wins over a mode, grant, classifier verdict,
+or `/approval` setting.
 
 ## Terminal sandbox detail
 
@@ -238,7 +257,7 @@ commands use a fresh per-command process (not the reusable persistent shell)
 so mounts and temp state cannot leak across calls. Missing, setuid, or
 unusable `bwrap` and missing `sandbox-exec` fall back to the approval
 prompt, or deny with `on_unavailable = "deny"`; there is no silent
-unsandboxed run. `ee do agent trust workspace status` and `ee do doctor`
+unsandboxed run. `ee do trust workspace status` and `ee do doctor`
 report backend capability and effective policy, including the Ubuntu 23.10+
 AppArmor guidance when unprivileged user namespaces are blocked.
 
@@ -256,20 +275,27 @@ does not cover language servers, proc macros, tasks, plugins, the regular
 terminal, or commands you run later. Kernel/OS bugs and over-broad grants
 remain; use narrow write paths and deny network by default.
 
-## Host-local stores
+## Host-local store
 
-Three owner-only documents, one per canonical workspace identity:
+One owner-only document per canonical workspace identity holds three clearly
+separated sections behind a single `schema_version = 1` line:
 
-| Store | Path | Schema |
+| Section | Holds | Written by |
 |---|---|---|
-| Rules (written by in-editor "Allow always" / "Deny for this workspace") | `$state/ee/trust/<hex>.toml` | v2 |
-| Workspace decision + terminal grants | `$state/ee/workspace-trust/<hex>.toml` | v3 |
-| MCP server grants (written by `trust mcp grant` and by in-editor "Trust MCP server (pinned tools)") | `$state/ee/mcp-trust/<hex>.toml` | v3 |
+| `[decision]` | workspace decision + terminal grants | `trust workspace grant/revoke`, the first-open prompt, and the in-editor "Always: terminal commands in this workspace" option |
+| `[rules]` | persistent rules | in-editor "Allow always" / "Deny for this workspace" |
+| `[mcp]` | MCP server grants | `trust mcp grant` and the in-editor "Trust MCP server (pinned tools)" option |
+
+Path: `$state/ee/trust/<hex>.toml`. The first access migrates any
+pre-unification documents (`workspace-trust/<hex>.toml`,
+`mcp-trust/<hex>.toml`, and older rules versions) into the unified file and
+removes the legacy paths; a section write never disturbs the other
+sections, and corrupt or wrong-identity documents fail closed.
 
 `$state` resolves as `XDG_STATE_HOME`, else `dirs::state_dir()`, else
 `dirs::data_local_dir()`, else `dirs::data_dir()`, joined with `ee/`
 (`crates/xi-core-lib/src/paths.rs::user_state_dir`). The in-editor approval
-prompts write the same stores the CLI writes; there is no second trust
+prompts write the same document the CLI writes; there is no second trust
 vocabulary in the UI.
 
 ## What trust is not

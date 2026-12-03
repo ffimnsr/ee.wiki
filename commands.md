@@ -159,26 +159,30 @@ line followed by the exact command that changes it. Bare `ee do trust` and
 ee do trust
 ```
 
-### `ee do agent trust`
+### `ee do trust workspace|terminal|mcp`
 
-Manage host-local workspace and MCP trust grants. Semantics per grant live in
-[agent-trust.md](agent-trust.md).
+Manage host-local workspace, terminal, and MCP trust grants. Semantics per
+grant live in [agent-trust.md](agent-trust.md).
 
 ```sh
-ee do agent trust workspace status
+ee do trust workspace status
 # trust the workspace; --execute/--unrestricted add terminal opt-ins
-ee do agent trust workspace grant
-ee do agent trust workspace revoke            # --execute removes only terminal
+ee do trust workspace grant
+ee do trust workspace revoke            # --execute removes only terminal
+
+ee do trust terminal grant               # prompt-free simple commands
+ee do trust terminal grant --unrestricted
+ee do trust terminal revoke
 
 # built-in ee MCP server manifest grant; --execute/--unrestricted add terminal
-ee do agent trust mcp grant --server ee
+ee do trust mcp grant --server ee
 
 # external servers: discover, then pin exact tools or the whole advertised list
-ee do agent trust mcp tools --server <id>
-ee do agent trust mcp grant --server <id> --read a --create b
-ee do agent trust mcp grant --server <id> --all-tools
-ee do agent trust mcp status
-ee do agent trust mcp revoke --server <id>
+ee do trust mcp tools --server <id>
+ee do trust mcp grant --server <id> --read a --create b
+ee do trust mcp grant --server <id> --all-tools
+ee do trust mcp status
+ee do trust mcp revoke --server <id>
 ```
 
 ### `ee do agent serve` / `ee do agent serve-mcp`
