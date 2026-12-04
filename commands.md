@@ -191,7 +191,10 @@ Headless agent host without the editor: `serve` speaks the remote JSON-RPC
 protocol over stdio (default) or WebSocket with `--listen`; `serve-mcp`
 serves agent control tools to an MCP driver over stdio. Shared flags:
 `--allow-root` (repeatable), `--permission-mode ask|rules|deny`,
-`--audit-log`, `--session-log-dir`.
+`--audit-log`, `--session-log-dir`. WebSocket mode also takes `--token-file`
+and one static source: `--static-dir <DIR>` for the four-file web build, or
+`--static-file <FILE>` for the self-contained
+`crates/ee-web-frontend/dist/ee_web_bundle.html` bundle.
 
 ### `ee do agent mcp add|list|rm`
 
