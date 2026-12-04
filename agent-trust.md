@@ -33,8 +33,8 @@ the same workspace trust document; configured ACP rules stay in config:
 |---|---|---|---|---|---|
 | Workspace decision | every ee-owned grant | workspace | `$state/ee/trust/<hex>.toml` `[decision]` | `ee do trust workspace revoke` | — |
 | Bridge "Allow always" / `/permissions` rule | ee-owned host bridge prompts | workspace | same document `[rules]` | `/permissions revoke <id>`, `/permissions reset confirm` | yes |
-| Terminal execution grant | native ACP terminal requests | workspace | same document `[decision]` | `ee do trust terminal revoke` | yes |
-| MCP server grant | exact pinned MCP tools | workspace + server + schema digest | same document `[mcp]` | `ee do trust mcp revoke --server <id>` | yes |
+| Terminal execution grant | native ACP v1 terminal requests, built-in `ee_terminal_create`, and ACP v2 command permissions | workspace | same document `[decision]` | `ee do trust terminal revoke`, `/trust terminal revoke` | yes |
+| MCP server grant | exact pinned MCP tools; never terminal authority | workspace + server + schema digest | same document `[mcp]` | `ee do trust mcp revoke --server <id>` | yes |
 | In-editor `/approval` | ee-owned host bridge prompts only | one session | memory only | `/approval default` or a new session | no; it is a session switch, not a durable permit |
 | `[agents.permissions]` allow/ask/deny | agent-owned `session/request_permission` | host-global config | `ee.toml` | edit config | no; evaluated before the pane prompt |
 | ACP permission "Always" | agent-owned `session/request_permission` | workspace + agent | same trust document `[rules]` (`acp_permission_rules`) | `/permissions revoke <id>`, `/permissions reset confirm` | yes |
@@ -53,15 +53,12 @@ permits. The in-editor report additionally names the active session-local
 
 ## 1. Workspace trust decision
 
-When agents are enabled and no decision is recorded, ee asks once on first
-open whether to trust the workspace (VS Code-style), independent of whether
-the merged config carries workspace-layer references, and records the answer
-host-locally, never inside the repository. The prompt explains both effects:
-secret references resolve only when trusted, and trust enables the
-application-owned safe-read profiles and Always options. The decision is keyed
-to the workspace of the file you open (its git root, otherwise its directory),
-so trust never bleeds between repositories. User-config references resolve
-without a workspace decision.
+When agents are enabled and the workspace actually needs a decision (repo-defined agent servers, MCP servers, agent references, workspace secret references, or workspace plugins), ee asks once on first open whether to trust the workspace (VS Code-style). A plain `ee <file>` with none of those inputs loads without prompting; the trust gate still fails closed. The answer is recorded host-locally, never inside the repository. The prompt explains both effects: secret references resolve only when trusted, and trust enables the application-owned safe-read profiles and Always options. The decision is keyed to one canonical root — the nearest git root, otherwise the canonical directory — resolved identically by the CLI, TUI, `serve`, rules, MCP, ACP, plugin, and grammar lookups, so launching from a subdirectory shares the same `<hex>.toml`. User-config references resolve without a workspace decision.
+
+`/trust [status|grant|revoke|terminal [status|grant|grant --unrestricted|revoke]]`
+in the agent pane mirrors the CLI: grant and revoke apply live (plugins,
+grammars, MCP, saved rules, terminal authority) without restarting, and a
+mid-session repository switch re-evaluates trust and posts a one-time banner.
 
 ```sh
 ee do trust workspace status   # prints trusted / untrusted / undecided
@@ -73,11 +70,26 @@ ee do trust workspace revoke    # record untrusted; keep refs blocked
 ee-owned grant: the affected agent launch or MCP server fails closed before
 any secret value is read, and refused MCP servers show up as failed in the
 pane.
-- Non-interactive runs never prompt. With workspace references they fail
-closed with the CLI guidance; without references they stay fail-closed and the
-pane shows the pending trust decision as a one-time notice.
+- Non-interactive runs never prompt. With workspace inputs they fail
+  closed with the CLI guidance; without inputs they keep the fail-closed
+  defaults and the pane shows the undecided state as a one-time notice.
 - The decision is the outer gate for every grant in layer 2: withdrawing
-  trust makes all grants inert on the next session.
+  trust makes all grants inert on the next session. `/trust revoke` and
+  `ee do trust workspace revoke` are symmetric: decision → untrusted,
+  terminal authority cleared, persistent rules reset, MCP grants cleared, and
+  in-editor session trust choices dropped. `/permissions reset confirm` clears
+  the same durable and session state.
+
+### Repository-defined inputs
+
+Repo `.ee.toml` `[agents.servers]`, `[mcp.servers]`, `[agents.references]`,
+workspace secret references, and `.ee/plugins` are tracked by config-layer
+provenance and stay blocked until the workspace decision is `trusted`. On an
+untrusted workspace the agent launch fails with an actionable status, refused
+MCP servers show as failed, references are omitted from the prompt, and
+plugins plus runtime grammar overrides are not loaded. Runtime grammar
+`fetch`/`build` keep `--trust-workspace` as the explicit non-interactive
+override.
 
 ## 2. Authority grants
 
@@ -90,7 +102,7 @@ profile names, tier names, and the built-in manifest are application-owned.
 | Safe-read profiles (`mcp_safe_read`, `git_readonly`, `terminal_readonly`) | auto-follows the `trusted` decision — no command | effective only, never persisted |
 | Simple terminal execution | `ee do trust terminal grant` or the first-use prompt's `Always: terminal commands in this workspace` | `[decision]` section |
 | Unrestricted terminal execution | `ee do trust terminal grant --unrestricted` | same section |
-| Built-in `ee` MCP manifest | auto-follows the `trusted` decision; `ee do trust mcp grant --server ee [--execute\|--unrestricted]` adds terminal pins | `[mcp]` section |
+| Built-in `ee` MCP manifest | auto-follows the `trusted` decision; terminal authority is a separate workspace grant | `[mcp]` section only when pinned explicitly |
 | External server tool pins | `ee do trust mcp grant --server <id> ...` | same document |
 
 `$state` is the platform state directory; see
@@ -125,7 +137,9 @@ prompt.
 ### Terminal execution
 
 Plain workspace trust never authorizes arbitrary command execution. The
-separate opt-in applies only to native ACP v1 `terminal/create`:
+separate opt-in is one authority across native ACP v1 `terminal/create`, the
+built-in MCP `ee_terminal_create` tool, and ACP v2 agent-owned command
+permissions. External MCP servers never inherit it.
 
 - `ee do trust terminal grant` auto-spawns only commands that normalize to a simple
   executable + argv (no shell syntax, shell wrappers, or leading environment
@@ -140,15 +154,14 @@ separate opt-in applies only to native ACP v1 `terminal/create`:
   prompt or deny. A leading `cd <absolute workspace directory> &&` is
   normalized for eligibility; the host still executes the original command
   line.
-- `ee do trust terminal grant --unrestricted` relaxes only the command-shape checks: any native ACP v1 terminal
+- `ee do trust terminal grant --unrestricted` relaxes only the command-shape checks: any terminal
   command text, including pipes, redirects, globs, and shell wrappers,
   auto-runs when the workspace is trusted, the agent mode is not read-only,
-  and the request does not originate from MCP. Auto-run commands still go
-  through the OS terminal sandbox whenever
+  and the request does not originate from an external MCP server. Auto-run
+  commands still go through the OS terminal sandbox whenever
   `[agents.terminal_sandbox].mode` is not `off`; with `mode = "off"` they run
   unsandboxed, so do not combine the two unless you accept arbitrary command
-  execution with your account. `ee do trust terminal grant --unrestricted` never covers MCP
-  `ee_terminal_create` or ACP v2 agent-owned command permissions.
+  execution with your account.
 
 The first native terminal request in a trusted, non-read-only session
 prompts once with `Always: terminal commands in this workspace`; answering
@@ -165,25 +178,23 @@ network client) does internally.
 
 A `trusted` workspace already covers the pinned tool surface of the
 built-in `ee` server: reads dispatch in every mode and writes when the
-session is not read-only, with no stored grant. An explicit
-`ee do trust mcp grant --server ee [--execute\|--unrestricted]`
-still adds terminal pins on the selected transport
-(`--transport stdio|acp|all`, default `all`) the grant covers every pinned
-read tool plus every workspace write tool in the stable `ee` manifest:
-edit tools, content-bearing file writes, filesystem create/copy/move/delete,
-and workspace-memory mutations. Content writes keep the workspace write
-safety maxima, and built-in safeguards still deny protected paths, path
-escapes, secret-store writes, and catastrophic deletion. External-network
-tools are never included. New tools or schema changes require a new grant;
-cross-transport and cross-workspace calls still prompt.
+session is not read-only, with no stored grant. The grant never carries
+terminal authority: built-in `ee_terminal_create` consumes the separate
+workspace terminal grant above, and external MCP servers can never consume
+it. An explicit `ee do trust mcp grant --server ee` pins the same manifest
+on the selected transport (`--transport stdio|acp|all`, default `all`); the
+grant covers every pinned read tool plus every workspace write tool in the
+stable `ee` manifest: edit tools, content-bearing file writes, filesystem
+create/copy/move/delete, and workspace-memory mutations. Content writes keep
+the workspace write safety maxima, and built-in safeguards still deny
+protected paths, path escapes, secret-store writes, and catastrophic
+deletion. External-network tools are never included. New tools or schema
+changes require a new grant; cross-transport and cross-workspace calls still
+prompt.
 
-`--execute` adds `ee_terminal_create` for validated argv commands only;
-`--unrestricted` additionally accepts arbitrary `ee_terminal_create`
-command text (it implies `--execute`) and is the MCP equivalent of the
-workspace unrestricted grant. Execute flags add terminal authority only: MCP writes come from the
-pinned server grant and keep their workspace write maxima. The built-in tool
-inventory is documented in [`docs/MCP_TOOLS.md`](../docs/MCP_TOOLS.md) and
-is listed per session by the `ee_tools_manifest` tool.
+The built-in tool inventory is documented in
+[`docs/MCP_TOOLS.md`](../docs/MCP_TOOLS.md) and is listed per session by the
+`ee_tools_manifest` tool.
 
 ### External MCP server pins
 
@@ -348,11 +359,17 @@ separated sections behind a single `schema_version = 1` line:
 | `[rules]` | persistent rules | in-editor "Allow always" / "Deny for this workspace" |
 | `[mcp]` | MCP server grants | `trust mcp grant` and the in-editor "Trust MCP server (pinned tools)" option |
 
-Path: `$state/ee/trust/<hex>.toml`. The first access migrates any
-pre-unification documents (`workspace-trust/<hex>.toml`,
+Path: `$state/ee/trust/<hex>.toml`. Every read and write goes through one
+locked store: an advisory lock file next to the document plus atomic rename,
+so concurrent CLI/TUI mutation cannot lose a section. The first access
+migrates any pre-unification documents (`workspace-trust/<hex>.toml`,
 `mcp-trust/<hex>.toml`, and older rules versions) into the unified file and
-removes the legacy paths; a section write never disturbs the other
-sections, and corrupt or wrong-identity documents fail closed.
+removes the legacy paths; a section write never disturbs the other sections,
+and corrupt or wrong-identity documents fail closed. The `[rules]` section no
+longer stores `workspace_enabled`; the effective gate is derived from
+`[decision]`, so revoking the decision withdraws every rule without a second
+flag. The document is keyed by the canonical git root, so a subdirectory
+launch resolves to the same file.
 
 `$state` resolves as `XDG_STATE_HOME`, else `dirs::state_dir()`, else
 `dirs::data_local_dir()`, else `dirs::data_dir()`, joined with `ee/`
