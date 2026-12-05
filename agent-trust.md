@@ -159,7 +159,7 @@ permissions. External MCP servers never inherit it.
   auto-runs when the workspace is trusted, the agent mode is not read-only,
   and the request does not originate from an external MCP server. Auto-run
   commands still go through the OS terminal sandbox whenever
-  `[agents.terminal_sandbox].mode` is not `off`; with `mode = "off"` they run
+  `[agents.sandbox.terminal].mode` is not `off`; with `mode = "off"` they run
   unsandboxed, so do not combine the two unless you accept arbitrary command
   execution with your account.
 
@@ -245,11 +245,12 @@ ee do trust mcp revoke --server <id>
 - **Protected paths** (`policy/paths.rs`): hidden entries, `.env`, `.git`,
   `.ssh`, credential/secret-store directories, and private-key suffixes
   never match a persistent read rule.
-- **Terminal sandbox** (`[agents.terminal_sandbox]`, default `granted`)
+- **Terminal sandbox** (`[agents.sandbox.terminal]`, default `granted`)
   wraps prompt-free commands; see the next section.
-- **ACP v2 agent-process containment** is the separate opt-in
-  `[agents.sandbox] mode = "workspace-write"`; without it, v2 command
-  permissions stay on the curated `safe_read`/ask path.
+- **ACP v2 agent-process containment** is the opt-in
+  `[agents.sandbox.agent_process] mode = "workspace-write"`; it also covers
+  stdio external MCP servers and is inherited by `/harness` children. Without
+  it, v2 command permissions stay on the curated `safe_read`/ask path.
 - **Approval classifier** (`EE_APPROVAL_CLASSIFIER`) is an approval shortcut
   inside the active mode, never a mode of its own; its row in the vocabulary
   table states the limits. It never overrides safeguards, persistent denies,
@@ -303,15 +304,17 @@ stay on their explicit path, and `mode = "all"` sandboxes every native
 terminal request.
 
 ```toml
-[agents.terminal_sandbox]
-mode = "granted"          # off | granted | all
+[agents.sandbox]
 read = "broad"            # broad | workspace
 network = "deny"          # deny | allow
-on_unavailable = "prompt" # prompt | deny
+on_unavailable = "prompt" # prompt | deny | warn
 write_paths = []
 
-[agents.terminal_sandbox.limits]
+[agents.sandbox.limits]
 wall_seconds = 1800
+
+[agents.sandbox.terminal]
+mode = "granted"          # off | granted | all
 ```
 
 The baseline profile reads broadly, writes only inside the workspace plus
@@ -323,19 +326,24 @@ forwarded read-only when present so Rust toolchains stay usable. Sandboxed
 commands use a fresh per-command process (not the reusable persistent shell)
 so mounts and temp state cannot leak across calls. Missing, setuid, or
 unusable `bwrap` and missing `sandbox-exec` fall back to the approval
-prompt, or deny with `on_unavailable = "deny"`; there is no silent
-unsandboxed run. `ee do trust workspace status` and `ee do doctor`
+prompt by default, deny with `on_unavailable = "deny"`, or run with an
+explicit warning when `on_unavailable = "warn"`; there is no silent
+unsandboxed run. Remote `serve` headless terminals use the same terminal
+policy and fail closed when the backend is unavailable. `ee do trust
+workspace status` and `ee do doctor`
 report backend capability and effective policy, including the Ubuntu 23.10+
 AppArmor guidance when unprivileged user namespaces are blocked.
 
-ACP v2 agent-process containment is separate: `[agents.sandbox]
-mode = "workspace-write"` confines the agent subprocess itself (writes
-limited to the workspace, granted agent state/cache directories, and its
-temp directory; network remains available for model calls). ACP v2 commands
-the agent runs itself inherit that filesystem containment but are not
-network-contained. If the backend probe fails, the agent starts without
-containment with a warning and v2 permissions remain on the curated
-`safe_read`/ask path; no containment claim is made.
+ACP v2 agent-process containment lives in the same table:
+`[agents.sandbox.agent_process] mode = "workspace-write"` confines the
+agent subprocess itself, host-spawned helper processes, and stdio external
+MCP servers (writes limited to the workspace, granted agent state/cache
+directories, and its temp directory; network remains available for model
+calls). ACP v2 commands the agent runs itself inherit that filesystem
+containment but are not network-contained. A configured sandbox fails
+closed when the backend probe fails: agent launches abort with the probe
+detail, and only `on_unavailable = "warn"` starts without containment after
+printing a warning. No containment claim is made on that fallback.
 
 The sandbox is terminal/agent-process scoped, not an account boundary. It
 does not cover language servers, proc macros, tasks, plugins, the regular
