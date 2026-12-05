@@ -122,9 +122,9 @@ A `secret://` reference written in a workspace `.ee.toml` — agent env, or MCP 
 - `ee do trust workspace grant` trusts the current workspace; `ee do trust workspace revoke` records it as untrusted and keeps its references blocked.
 - A missing or unreadable decision denies workspace references: the affected agent launch or MCP server fails closed before any secret value is read, and refused MCP servers show up as failed in the pane. Non-interactive runs never prompt; run `ee do trust workspace grant` to record a decision first.
 
-After the server is configured, setup asks whether to enable the EE-level rubber duck critic. When enabled, it asks for `manual` or `automatic` mode, then the backend: an internal model id (`internal_model_id`) or an external agent server chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup writes `[agents.rubber_duck]` (mode plus one backend id; limits keep their defaults unless already set) to the same config layer as the agent server. The agent's own built-in critic is separate: its model stays in the server section, and its mode sits behind the advanced setup gate.
+After the server is configured, setup asks once whether to enable the EE-level rubber duck critic. When enabled, it asks for `manual` or `automatic` mode, then the external ACP agent that runs the critique, chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup writes `[agents.rubber_duck]` (mode plus `external_agent_id`; limits keep their defaults unless already set) to the same config layer as the agent server and never prompts for critic settings in the provider-input section. The retired `internal_model_id` backend key is rejected on load. The agent's own built-in critic is separate: its model stays in the server section, and its mode sits behind the advanced setup gate.
 
-Agent setup also exposes the opt-in tool approval classifier as `off` (default) or `auto`, plus an optional classifier model slot: `default` uses the root model, and `rubber_duck` uses the configured built-in critic model. Both write `EE_APPROVAL_CLASSIFIER` and `EE_APPROVAL_CLASSIFIER_MODEL` into the agent server environment; leaving the slot blank keeps the agent root model. With `auto`, a `low`-risk verdict may skip the prompt for built-in orchestrator binaries (`ee-agent-opencode`, `ee-agent-openrouter`); timeouts, malformed replies, safeguards, persistent denies, and mandatory confirms keep the normal prompt, and other ACP agents cannot self-approve through request metadata. The classifier is an approval shortcut inside the active mode, not a mode; see the [vocabulary table](agent-trust.md#4-mode-and-permission-vocabulary).
+Agent setup also exposes the opt-in tool approval classifier as `off` (default) or `auto`, plus an optional classifier model slot: `default` uses the root model, and `rubber_duck` uses the configured built-in critic model. Setup mirrors both into the typed `[agents.approval]` table (`classifier`, `classifier_model`) and keeps `EE_APPROVAL_CLASSIFIER`/`EE_APPROVAL_CLASSIFIER_MODEL` in the server environment as the capability marker; the typed value wins at launch. With `auto`, a `low`-risk verdict may skip the prompt for built-in orchestrator binaries (`ee-agent-opencode`, `ee-agent-openrouter`); timeouts, malformed replies, safeguards, persistent denies, and mandatory confirms keep the normal prompt, and other ACP agents cannot self-approve through request metadata. The classifier is an approval shortcut inside the active mode, not a mode; see the [vocabulary table](agent-trust.md#4-mode-and-permission-vocabulary).
 
 For registry binary distributions, setup checks `PATH` first and reuses host executable only when bounded `--version` output reports exact registry version. Package distributions always retain registry-pinned `npx`/`uvx` launch contract; similarly named host commands never replace package runner. Managed binary downloads verify registry SHA-256 when provided, use artifact-specific cache identity, and revalidate complete installed file manifest before reuse. Archive metadata changes under same agent version create separate cache entry. External-agent authentication, billing, model selection, and native provider configuration remain entirely agent-owned. EE stores no provider credentials during registry setup.
 
@@ -189,9 +189,11 @@ One `ee-agent-openrouter` process can own contrasting root and critic models:
 [agents.servers.openrouter]
 label = "OpenRouter root + critic"
 command = "ee-agent-openrouter"
+model = "<ROOT_MODEL_ID>"
+# base_url = "https://proxy.example.test/v1/chat/completions"  # optional
+# compaction_mode = "auto"
 
 [agents.servers.openrouter.env]
-OPENROUTER_MODEL = "<ROOT_MODEL_ID>"
 OPENROUTER_MODEL_FAMILY = "<ROOT_MODEL_FAMILY>"
 OPENROUTER_RUBBER_DUCK_MODEL = "<CRITIC_MODEL_ID>"
 OPENROUTER_RUBBER_DUCK_MODEL_FAMILY = "<CRITIC_MODEL_FAMILY>"
@@ -200,7 +202,33 @@ OPENROUTER_RUBBER_DUCK_MODE = "manual"
 
 `OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. The built-in critic mode defaults to `manual`; `off` and `automatic` also parse, but automatic-default rollout remains replay-gated. This built-in critic is independent of the EE-level `[agents.rubber_duck]` critic configured by setup.
 
-Setup also writes the opt-in approval classifier selectors: `EE_APPROVAL_CLASSIFIER=off|auto` (default `off`) and optional `EE_APPROVAL_CLASSIFIER_MODEL=default|rubber_duck`. The model value is a registered agent model slot: `default` is the root model, `rubber_duck` is the configured built-in critic model, and blank also uses the root model. It is an approval shortcut inside the active mode, not a mode.
+Shared provider runtime settings are typed on the server entry: `model`,
+`base_url`, `compaction_mode` (`local`/`native`/`auto`), `timeout_ms`,
+`headers_timeout_ms`, `chunk_timeout_ms`, `retry_max_attempts`,
+`retry_base_delay_ms`, and `retry_max_delay_ms`. The host validates them in
+`ee do validate` and passes them to the built-in provider through the canonical
+`EE_AGENT_*` environment contract. Provider-prefixed variables for the same
+knobs still work as a fallback, but the typed value wins. OpenCode rejects
+`base_url` at startup because its endpoints are catalog-derived. The optional
+host-global `[agents] worktree_isolation` and `[agents] keep_worktrees` booleans
+control provider worktree isolation for every launched agent.
+
+Legacy `$XDG_CONFIG_HOME/ee/agents/agent-openrouter.json` and
+`agent-opencode.json` files remain readable for advanced provider overlays, but
+the shared runtime settings above should move into `[agents.servers.<id>]`.
+`ee do doctor` lists both files when present, and the agent prints one
+deprecation warning per changed file version.
+
+Setup also writes the opt-in approval classifier selectors: `EE_APPROVAL_CLASSIFIER=off|auto` (default `off`) and optional `EE_APPROVAL_CLASSIFIER_MODEL=default|rubber_duck`. The model value is a registered agent model slot: `default` is the root model, `rubber_duck` is the configured built-in critic model, and blank also uses the root model. It is an approval shortcut inside the active mode, not a mode; the typed mirror is `[agents.approval] classifier` / `classifier_model`.
+
+### `.env` trust gate
+
+Both built-in providers read a workspace-root `.env` only when the ee host has
+recorded a trusted workspace decision and passed `EE_WORKSPACE_TRUSTED=1` to the
+subprocess. An untrusted workspace's `.env` is ignored with a warning instead of
+silently supplying credentials or endpoints. The same `.env` map now feeds every
+provider option (model, endpoint, compaction, timeouts, retries), not just the
+API key.
 
 The OpenCode agent has its own surface-selection model. One `ee-agent-opencode` process serves exactly one OpenCode surface at a time:
 
@@ -208,10 +236,10 @@ The OpenCode agent has its own surface-selection model. One `ee-agent-opencode` 
 [agents.servers.opencode]
 label = "OpenCode Zen"
 command = "ee-agent-opencode"
+model = "gpt-5.5"
 
 [agents.servers.opencode.env]
 OPENCODE_SURFACE = "zen"
-OPENCODE_MODEL = "gpt-5.5"
 ```
 
 `OPENCODE_SURFACE` accepts `zen` or `go`, both selectors are required, and `OPENCODE_API_KEY` must come from the secure process environment. See [OpenCode agent (Go and Zen)](opencode-agent) for surfaces, endpoint roots, protocol dialects, unsupported models, and credential guarantees.
