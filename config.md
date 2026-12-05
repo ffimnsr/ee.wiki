@@ -260,22 +260,39 @@ default_agent = "openrouter"
 label = "OpenRouter"
 command = "ee-agent-openrouter"
 env = { OPENROUTER_MAX_ITERATIONS = "64" }
-protocol = "v1" # stable default; "v2" is Preview and opt-in per agent
+protocol = "auto" # default: probe v2, fall back to v1; "v1"/"v2" pin the surface
 
 [agents.servers.local]
 label = "Local ACP Agent"
 command = "local-agent"
 args = ["acp"]
-protocol = "v2" # requires session.mcp.acp or the [mcp.proxy] stdio fallback
+protocol = "v2" # pin v2; requires session.mcp.acp or the [mcp.proxy] stdio fallback
 ```
 
-`protocol` defaults to `v1`. ACP v2 is Preview: it removes the client
+`protocol` accepts case-insensitive `"auto"` (default), `"v1"`, or `"v2"`.
+Under `auto` the host probes ACP v2 first and reconnects with v1 when the agent
+rejects or downgrades that handshake. ACP v2 is Preview: it removes the client
 `fs/read_text_file`, `fs/write_text_file`, and `terminal/*` methods. ee replaces
 them with the `ee` MCP tools (`ee_read_text_file`, `ee_write_text_file`,
 `ee_terminal_*`) over `session.mcp.acp` or the stdio `ee --mcp-proxy` fallback,
 and a v2 session with an armed proxy but no MCP route fails closed. v2
 agent-owned command approvals are advisory: ee auto-answers only curated
 safe-read commands and otherwise prompts or rejects.
+
+Session lifecycle and auth follow the negotiated surface. `session/load` maps to
+v2 `session/resume` with `replayFrom: start`; list, delete, close, and cancel use
+the v2 typed shapes; v2 auth uses `auth/login`/`auth/logout` while v1 keeps
+`authenticate`/`logout`. `session/fork` is advertised and implemented by the
+orchestrator provider. In the pane, `/sessions` adds ACP `session/list` rows to
+the thread picker, `/delete` requests provider deletion when advertised, `/fork`
+uses a provider-side fork unless a response cutoff or cross-agent switch needs a
+local seed, and `/login`/`/logout` trigger advertised auth methods.
+
+v2 streaming is normalized into the same reduced session state: structured
+diffs map to v1 diff items, streamed tool-call content appends, terminal
+snapshots and UTF-8 output chunks render in the transcript, whole-message
+upserts replace or clear by id, and each turn ends with one idle `state_update`
+carrying end-turn usage or recoverable-pause metadata.
 
 Larger values permit longer work, increase provider usage, and remain subject
 to other stop conditions such as deadlines and no-progress detection.
