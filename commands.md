@@ -191,9 +191,15 @@ Headless agent host without the editor: `serve` speaks the remote JSON-RPC
 protocol over stdio (default) or WebSocket with `--listen`; `serve-mcp`
 serves agent control tools to an MCP driver over stdio. Shared flags:
 `--allow-root` (repeatable), `--permission-mode ask|rules|deny`,
-`--audit-log`, `--session-log-dir`. WebSocket mode also takes `--token-file`
-and one static source: `--static-dir <DIR>` for the four-file web build, or
-`--static-file <FILE>` for the self-contained
+`--audit-log`, `--session-log-dir`, and
+`--headless-elicitation decline|cancel|accept-defaults` (default `decline`).
+Both surfaces honor the process-wide `--config <FILE>` override and load the
+same layered agent, MCP, protocol, sandbox, approval, and reference settings as
+the editor. `serve-mcp` exposes the same session lifecycle as JSON-RPC
+`serve`: list, new, resume, close, set-mode, set-model, set-config-option,
+task send/interrupt, approvals, history, and status. WebSocket mode also takes
+`--token-file` and one static source: `--static-dir <DIR>` for the four-file
+web build, or `--static-file <FILE>` for the self-contained
 `crates/ee-web-frontend/dist/ee_web_bundle.html` bundle.
 
 ### `ee do agent mcp add|list|rm`
@@ -201,10 +207,13 @@ and one static source: `--static-dir <DIR>` for the four-file web build, or
 Scripted MCP server entry management (one config layer per call; `--user`
 selects the user layer). Interactive twin: `ee do config setup mcp`.
 
-### `ee do agent sessions prune`
+### `ee do agent sessions list|inspect|export|delete|prune`
 
-Prune archived transcripts and provider session logs with `--older-than-days`,
-`--all`, and `--dry-run`.
+`list` shows durable sessions across workspaces (`--filter`, `--json`), `inspect`
+prints one session's metadata, `export` writes its JSON transcript to stdout or
+`--output <FILE>`, `delete` removes one transcript and requires `--yes`, and
+`prune` removes archived transcripts and provider session logs with
+`--older-than-days`, `--all`, and `--dry-run`.
 
 ### `ee do agent harness`
 
