@@ -221,6 +221,50 @@ deprecation warning per changed file version.
 
 Setup also writes the opt-in approval classifier selectors: `EE_APPROVAL_CLASSIFIER=off|auto` (default `off`) and optional `EE_APPROVAL_CLASSIFIER_MODEL=default|rubber_duck`. The model value is a registered agent model slot: `default` is the root model, `rubber_duck` is the configured built-in critic model, and blank also uses the root model. It is an approval shortcut inside the active mode, not a mode; the typed mirror is `[agents.approval] classifier` / `classifier_model`.
 
+## Workspace memory
+
+Durable workspace facts live in one SQLite database under the platform state
+directory, keyed by canonical workspace identity. The store is shared across
+threads, sessions, agents, and `ee` processes; transcript content is never
+stored there. Enable or tune it explicitly:
+
+```toml
+[agents.workspace_memory]
+enabled = true
+persist_notes = false
+max_active_facts = 500
+```
+
+`/memory status` unifies inspection: SQLite facts and quotas plus session-note
+counts, curated Markdown memories from `.agents/memories` and
+`$XDG_CONFIG_HOME/ee/memories`, and harness experience entries from
+`.agents/experience`. `/memory enable|disable [--user]` persists the explicit
+switch and applies it to the running host without restarting `ee`; `--delete`
+clears the canonical workspace after one-time confirmation. The same lifecycle
+is available headlessly with `ee do agent memory status|list|prune|clear`.
+
+### Skills, memories, instructions, and middleware precedence
+
+Trusted user definitions win name collisions: `$XDG_CONFIG_HOME/ee/memories`
+overrides `.agents/memories`, and `$XDG_CONFIG_HOME/ee/skills` overrides a
+workspace skill with the same name. Workspace entries still load, but they
+cannot shadow the user's definition. `/memory status` reports both scopes.
+
+One shared loader discovers `AGENTS.md`, `CLAUDE.md`, their `.local` overlays,
+and root-only `RULE.md`/`.ee.toml` for both the orchestrator prompt and the
+`ee_project_instructions` tool, with the same canonicalization, symlink-escape,
+and 64 KiB source contract. The orchestrator additionally follows the ancestor
+chain to the working directory and injects nested files touched mid-turn; the
+user `$XDG_CONFIG_HOME/ee/AGENTS.md` stays on the trusted plane.
+
+`@skill:` and `@memory:` mention completion is shown only for the built-in
+orchestrator agents (`ee-agent-opencode`, `ee-agent-openrouter`); external ACP
+agents receive only file and `@ref:` mentions. `middleware.toml` from the user
+config merges with the first workspace `.agents/middleware.toml`: user scalar
+rules win conflicts, workspace entries may add error hints or enable the
+post-write reminder, and `ee do validate` plus `ee do doctor` report every file
+and the merged effective rules.
+
 ### `.env` trust gate
 
 Both built-in providers read a workspace-root `.env` only when the ee host has
