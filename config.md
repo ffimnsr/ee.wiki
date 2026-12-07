@@ -25,11 +25,11 @@ ee --config /path/to/config.toml <file>
 Create a fully commented configuration template without overwriting existing files:
 
 ```sh
-# local workspace config: ./.ee.toml
+# user XDG config: $XDG_CONFIG_HOME/ee/config.toml (default)
 ee do config init
 
-# user XDG config: $XDG_CONFIG_HOME/ee/config.toml
-ee do config init --global
+# local workspace config: ./.ee.toml
+ee do config init --local
 ```
 
 ## Sample config layout

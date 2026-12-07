@@ -137,85 +137,96 @@ grants, runtime checks, and host-local stores — is documented once in
 [agent-trust.md](agent-trust.md); agent and MCP configuration lives in
 [config.md](config.md).
 
-### `ee do agent shell`
+### `ee -a` / `ee agent [PROMPT...]`
 
-Launch the editor directly into the agents TUI.
+`ee -a` opens the editor directly in the agents TUI. `ee agent` with no prompt
+does the same; with prompt text or piped stdin it runs one prompt and prints the
+response, so `git diff | ee agent explain this` works without opening the TUI.
+`ee ask [--agent ID] "..."` is the explicit one-shot form and supports
+`--json` and `--timeout`.
 
-### `ee do agent setup`
+### `ee agent setup [--local] [--advanced]`
 
-Discover and configure an installed ACP agent server. Same wizard as
-`ee do config setup agent`; `--user` writes the user config layer instead of
-the workspace layer.
+Discover and configure an installed ACP agent server (or a known ACP CLI). The
+wizard writes the user config layer by default; `--local` selects the workspace
+`.ee.toml`. Advanced knobs and the EE rubber-duck critic stay behind
+`--advanced`, and the workspace trust decision is offered inline. With no
+configured servers, the TUI opens the same detected-agent + ACP registry picker
+from Ctrl-K.
 
-### `ee do trust`
+### `ee trust [--json]`
 
 One unified status across every host-local trust store: workspace decision,
 terminal grants, safe-read profiles, MCP grants (with a stale-config flag),
 sandbox backend and policy, approval classifier, and read-only modes — each
-line followed by the exact command that changes it. Bare `ee do trust` and
-`ee do trust status` are the same command.
+line followed by the exact command that changes it. `ee trust --json` prints
+the structured report.
 
-```sh
-ee do trust
-```
-
-### `ee do trust workspace|terminal|mcp`
+### `ee trust workspace|terminal|mcp`
 
 Manage host-local workspace, terminal, and MCP trust grants. Semantics per
-grant live in [agent-trust.md](agent-trust.md).
+grant live in [agent-trust.md](agent-trust.md). `.ee agent mcp trust|revoke|inspect`
+covers the same MCP grants with a positional id; `ee do trust mcp ...` remains a
+compatibility spelling.
 
 ```sh
-ee do trust workspace status
-# trust the workspace; --execute/--unrestricted add terminal opt-ins
-ee do trust workspace grant
-ee do trust workspace revoke            # --execute removes only terminal
+ee trust workspace status
+ee trust workspace grant
+ee trust workspace revoke
 
-ee do trust terminal grant               # prompt-free simple commands
-ee do trust terminal grant --unrestricted
-ee do trust terminal revoke
+ee trust terminal grant               # prompt-free simple commands
+ee trust terminal grant --unrestricted
+ee trust terminal revoke
 
-# built-in ee MCP server manifest grant; --execute/--unrestricted add terminal
-ee do trust mcp grant --server ee
-
-# external servers: discover, then pin exact tools or the whole advertised list
-ee do trust mcp tools --server <id>
-ee do trust mcp grant --server <id> --read a --create b
-ee do trust mcp grant --server <id> --all-tools
-ee do trust mcp status
-ee do trust mcp revoke --server <id>
+ee agent mcp inspect <id>
+ee agent mcp trust <id> --read a --create b
+ee agent mcp trust <id> --all-tools
+ee agent mcp revoke <id>
 ```
 
-### `ee do agent serve` / `ee do agent serve-mcp`
+### `ee agent serve [--mcp]`
 
-Headless agent host without the editor: `serve` speaks the remote JSON-RPC
-protocol over stdio (default) or WebSocket with `--listen`; `serve-mcp`
-serves agent control tools to an MCP driver over stdio. Shared flags:
-`--allow-root` (repeatable), `--permission-mode ask|rules|deny`,
-`--audit-log`, `--session-log-dir`, and
+Headless agent host without the editor. The default serves the remote JSON-RPC
+protocol over stdio or WebSocket with `--listen`; `--mcp` serves agent control
+tools to an MCP driver instead. `ee agent serve-mcp` is a hidden compatibility
+alias of `serve --mcp`. Shared flags: `--allow-root` (repeatable),
+`--permission-mode ask|rules|deny`, `--audit-log`, `--session-log-dir`, and
 `--headless-elicitation decline|cancel|accept-defaults` (default `decline`).
 Both surfaces honor the process-wide `--config <FILE>` override and load the
 same layered agent, MCP, protocol, sandbox, approval, and reference settings as
-the editor. `serve-mcp` exposes the same session lifecycle as JSON-RPC
-`serve`: list, new, resume, close, set-mode, set-model, set-config-option,
-task send/interrupt, approvals, history, and status. WebSocket mode also takes
-`--token-file` and one static source: `--static-dir <DIR>` for the four-file
-web build, or `--static-file <FILE>` for the self-contained
-`crates/ee-web-frontend/dist/ee_web_bundle.html` bundle.
+the editor.
 
-### `ee do agent mcp add|list|rm`
+### `ee agent list|add|rm|test`
 
-Scripted MCP server entry management (one config layer per call; `--user`
-selects the user layer). Interactive twin: `ee do config setup mcp`.
+Inspect and manage agent server entries without the wizard. Writes target the
+user config layer by default; `--local` selects the workspace layer. `list`
+and `test` support `--json`; `test` opens one ACP session and reports the
+negotiated protocol and capabilities.
 
-### `ee do agent sessions list|inspect|export|delete|prune`
+```sh
+ee agent list --json
+ee agent add demo --command opencode --arg acp --default
+ee agent rm demo
+ee agent test demo --json
+```
+
+### `ee agent mcp add|list|rm|setup|trust|revoke|inspect`
+
+Scripted MCP server management. `add` and `rm` now take the server id as a
+positional argument and target the user layer by default (`--local` overrides).
+`list` honors `--user` or `--local` (otherwise the merged effective config) and
+supports `--json`; `setup` runs the interactive wizard; `inspect` prints the
+tool surface; `trust`/`revoke` pin or remove grants.
+
+### `ee agent sessions list|inspect|export|delete|prune`
 
 `list` shows durable sessions across workspaces (`--filter`, `--json`), `inspect`
 prints one session's metadata, `export` writes its JSON transcript to stdout or
-`--output <FILE>`, `delete` removes one transcript and requires `--yes`, and
-`prune` removes archived transcripts and provider session logs with
-`--older-than-days`, `--all`, and `--dry-run`.
+`--output <FILE>`, `delete` removes one transcript after `--yes` or an
+interactive confirmation, and `prune` removes archived transcripts and provider
+session logs with `--older-than-days`, `--all`, and `--dry-run`.
 
-### `ee do agent harness`
+### `ee agent harness`
 
 Recursive harness improvement loop (`improve`, `adopt`, `sweep`, `demo`).
 
