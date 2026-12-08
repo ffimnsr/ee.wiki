@@ -208,10 +208,14 @@ override named tools:
 ```sh
 ee agent mcp inspect <id>                       # discovery + annotation classes
 ee agent mcp trust <id>                         # pin all, auto-classified
+ee agent mcp trust <id> --all-tools --read a    # all tools, with a read override
 ee agent mcp trust <id> --read a --create b    # exact tiers (pins only named tools)
 ee agent mcp trust <id> --unrestricted         # canonical transport, no schema pins
 ee agent mcp revoke <id>
 ```
+
+In the TUI, `/mcp trust <id> [pinned|unrestricted]` grants the same modes; extra
+trailing arguments are rejected.
 
 Annotation classes are deterministic: destructive wins over readOnly, a
 readOnly hint is `read`, explicit non-destructive create prompts are
@@ -224,19 +228,23 @@ workspace trust; a config repoint or revoke drops it.
 - Tiers: `read` runs whenever reads are allowed (Ask/Plan/Write after scope
   checks); `write_create`, `write_modify`, and `delete` need Write mode;
   `execute` needs an explicit `--execute-tool` pin plus Write mode.
-- `--all-tools` (and bare `trust`) pins the exact advertised list,
-  auto-classifying each tool from its annotations, and cannot combine with
-  `--create`/`--write`/`--delete`/`--execute-tool`; repeatable `--read`
-  overrides selected tools for Ask/Plan. Explicit tier flags without
-  `--all-tools` pin only the named tools.
+- `--all-tools` pins the exact advertised list, auto-classifying each tool
+  from its annotations; repeatable `--read`/`--create`/`--write`/`--delete`/
+  `--execute-tool` flags override selected tools. Bare `trust` auto-classifies
+  every advertised tool. Explicit tier flags without `--all-tools` pin only
+  the named tools.
 - `tools/list` annotations (`readOnlyHint`, `destructiveHint`, ...) feed only
   the deterministic classifier above; they never trust an un-granted server
   and never imply `execute`.
-- New tools, schema drift, command/URL/header-name changes, config repoint,
-  revoking the grant, or withdrawing workspace trust all remove the
-  forwarded trust. Grants never follow runtime advertisement changes.
+- Pinned grants never follow runtime advertisement changes: new tools, schema
+  drift, command/URL/header-name changes, config repoint, revoking the grant,
+  or withdrawing workspace trust all remove the forwarded trust.
+  `--unrestricted` grants admit the live tool surface for the canonical
+  transport, but an explicit per-tool override pin still requires its exact
+  schema digest, and execute/network categories still need an explicit pin.
 - Streamable HTTP is supported with the existing header/secret resolver;
-  deprecated HTTP+SSE and OAuth are not. MCP resources are not covered.
+  deprecated HTTP+SSE and OAuth are not. External MCP resources and prompts
+  are available only when the server carries the same trusted grant.
 
 ## 3. Runtime checks that always win
 
