@@ -46,16 +46,18 @@ target = "model:kimi-k3" # or auto
 
 The critic must be another documented model on the same surface, from a
 different declared vendor (the critic is contrast, so EE will not pair two
-models from the same vendor). `auto` selects the first non-disabled contrasting
-vendor/model family from the catalog; `model:<id>` pins one documented id. EE
-forwards the canonical `EE_CRITIC_ENABLED`, `EE_CRITIC_MODEL`, and optional
-`EE_CRITIC_TIMEOUT_MS`; legacy `OPENCODE_CRITIC_MODEL` and
-`OPENCODE_RUBBER_DUCK_MODE` are ignored. `/rubber-duck` then runs one
-unconstrained read-only critique: the critic can make as many read-only tool
-calls as needed, reports full findings, and the root model synthesizes them.
+models from the same vendor). `auto` picks the first advertised model from a
+different vendor family; `model:<id>` pins one documented id. The client runs
+the review itself in an isolated read-only ACP session and applies the selected
+model with `session/set_config_option`; this agent carries no critic code or
+critic environment variable. Legacy provider critic variables such as
+`OPENCODE_CRITIC_MODEL` and `OPENCODE_RUBBER_DUCK_MODE` are ignored.
+`/rubber-duck` then runs one unconstrained read-only critique: the critic can
+make as many read-only tool calls as needed, reports full findings, and the
+root model synthesizes them. Live progress and tool activity appear in the EE
+status bar while the review runs.
 
-An unusable critic never stops the agent: EE starts root-only and prints one
-bounded stderr warning explaining why. With no critic model available,
+An unusable critic never stops the agent: EE starts root-only and
 `/rubber-duck status` reports the unavailable route.
 
 ## Surfaces
@@ -138,9 +140,9 @@ security review; it is never reached by falling back to another dialect.
   model, and dialect instead.
 - Setup may store the key in EE's encrypted secret store; EE does not send it
   anywhere except the selected surface.
-- The critic is one route on the same surface: it uses the same key, the same
-  trust rules, and the same catalog endpoints. Model metadata discovery never
-  selects it.
+- A same-surface critic runs through this agent's own ACP session: it uses the
+  same key, the same trust rules, and the same catalog endpoints. Model metadata
+  discovery never selects it.
 
 ## Model metadata discovery
 
