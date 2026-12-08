@@ -165,7 +165,7 @@ the structured report.
 ### `ee trust workspace|terminal|mcp`
 
 Manage host-local workspace, terminal, and MCP trust grants. Semantics per
-grant live in [agent-trust.md](agent-trust.md). `.ee agent mcp trust|revoke|inspect`
+grant live in [agent-trust.md](agent-trust.md). `ee agent mcp trust|revoke|inspect`
 covers the same MCP grants with a positional id; `ee do trust mcp ...` remains a
 compatibility spelling.
 

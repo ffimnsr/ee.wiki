@@ -34,7 +34,7 @@ the same workspace trust document; configured ACP rules stay in config:
 | Workspace decision | every ee-owned grant | workspace | `$state/ee/trust/<hex>.toml` `[decision]` | `ee trust workspace revoke` | — |
 | Bridge "Allow always" / `/trust rules` rule | ee-owned host bridge prompts | workspace | same document `[rules]` | `/trust rules revoke <id>`, `/trust rules reset confirm` | yes |
 | Terminal execution grant | native ACP v1 terminal requests, built-in `ee_terminal_create`, and ACP v2 command permissions | workspace | same document `[decision]` | `ee trust terminal revoke`, `/trust terminal revoke` | yes |
-| MCP server grant | exact pinned MCP tools; never terminal authority | workspace + server + schema digest | same document `[mcp]` | `ee trust mcp revoke --server <id>` | yes |
+| MCP server grant | exact pinned MCP tools; never terminal authority | workspace + server + schema digest | same document `[mcp]` | `ee agent mcp revoke <id>` | yes |
 | In-editor `/trust approval` | ee-owned host bridge prompts only | one session | memory only | `/trust approval default` or a new session | no; it is a session switch, not a durable permit |
 | `[agents.permissions]` allow/ask/deny | agent-owned `session/request_permission` | host-global config | `ee.toml` | edit config | no; evaluated before the pane prompt |
 | ACP permission "Always" | agent-owned `session/request_permission` | workspace + agent | same trust document `[rules]` (`acp_permission_rules`) | `/trust rules revoke <id>`, `/trust rules reset confirm` | yes |
@@ -104,7 +104,7 @@ profile names, tier names, and the built-in manifest are application-owned.
 | Simple terminal execution | `ee trust terminal grant` or the first-use prompt's `Always: terminal commands in this workspace` | `[decision]` section |
 | Unrestricted terminal execution | `ee trust terminal grant --unrestricted` | same section |
 | Built-in `ee` MCP manifest | auto-follows the `trusted` decision; terminal authority is a separate workspace grant | `[mcp]` section only when pinned explicitly |
-| External server tool pins | `ee trust mcp grant --server <id> ...` | same document |
+| External server tool pins | `ee agent mcp trust <id> ...` | same document |
 
 `$state` is the platform state directory; see
 [Host-local stores](#host-local-stores) for the exact resolution chain.
@@ -182,7 +182,7 @@ built-in `ee` server: reads dispatch in every mode and writes when the
 session is not read-only, with no stored grant. The grant never carries
 terminal authority: built-in `ee_terminal_create` consumes the separate
 workspace terminal grant above, and external MCP servers can never consume
-it. An explicit `ee trust mcp grant --server ee` pins the same manifest
+it. An explicit `ee agent mcp trust ee` pins the same manifest
 on the selected transport (`--transport stdio|acp|all`, default `all`); the
 grant covers every pinned read tool plus every workspace write tool in the
 stable `ee` manifest: edit tools, content-bearing file writes, filesystem
@@ -201,23 +201,37 @@ The built-in tool inventory is documented in
 
 Configured external `[mcp.servers]` entries (stdio or Streamable HTTP) are
 discovered first and pinned by exact advertised tool name, input-schema
-digest, category, and transport fingerprint at grant time:
+digest, category, and transport fingerprint at grant time. A bare `trust`
+auto-classifies each tool from its MCP annotations; explicit tier flags
+override named tools:
 
 ```sh
-ee trust mcp tools --server <id>          # discovery; never required later
-ee trust mcp grant --server <id> --read a --create b   # exact tiers
-ee trust mcp grant --server <id> --all-tools  # every advertised tool as `any`
-ee trust mcp revoke --server <id>
+ee agent mcp inspect <id>                       # discovery + annotation classes
+ee agent mcp trust <id>                         # pin all, auto-classified
+ee agent mcp trust <id> --read a --create b    # exact tiers (pins only named tools)
+ee agent mcp trust <id> --unrestricted         # canonical transport, no schema pins
+ee agent mcp revoke <id>
 ```
+
+Annotation classes are deterministic: destructive wins over readOnly, a
+readOnly hint is `read`, explicit non-destructive create prompts are
+`write_create`, other non-destructive writes are `write_modify`, and unset or
+ambiguous hints stay `any` (Write mode only). Untrusted servers never gain
+hints, and Ask/Plan read-only modes plus `[agents.permissions]` deny/ask
+rules still win. `unrestricted` is bound to the canonical transport and
+workspace trust; a config repoint or revoke drops it.
 
 - Tiers: `read` runs whenever reads are allowed (Ask/Plan/Write after scope
   checks); `write_create`, `write_modify`, and `delete` need Write mode;
   `execute` needs an explicit `--execute-tool` pin plus Write mode.
-- `--all-tools` pins the exact advertised list as `any` (Write mode only)
-  and cannot combine with `--create`/`--write`/`--delete`/`--execute-tool`;
-  repeatable `--read` overrides selected tools for Ask/Plan.
-- `tools/list` annotations (`readOnlyHint`, `destructiveHint`, ...) are
-  display-only and never authorize a category.
+- `--all-tools` (and bare `trust`) pins the exact advertised list,
+  auto-classifying each tool from its annotations, and cannot combine with
+  `--create`/`--write`/`--delete`/`--execute-tool`; repeatable `--read`
+  overrides selected tools for Ask/Plan. Explicit tier flags without
+  `--all-tools` pin only the named tools.
+- `tools/list` annotations (`readOnlyHint`, `destructiveHint`, ...) feed only
+  the deterministic classifier above; they never trust an un-granted server
+  and never imply `execute`.
 - New tools, schema drift, command/URL/header-name changes, config repoint,
   revoking the grant, or withdrawing workspace trust all remove the
   forwarded trust. Grants never follow runtime advertisement changes.
@@ -366,7 +380,7 @@ separated sections behind a single `schema_version = 1` line:
 |---|---|---|
 | `[decision]` | workspace decision + terminal grants | `trust workspace grant/revoke` (decision), `trust terminal grant/revoke` (terminal authority), the first-open prompt, and the in-editor "Always: terminal commands in this workspace" option |
 | `[rules]` | persistent rules | in-editor "Allow always" / "Deny for this workspace" |
-| `[mcp]` | MCP server grants | `trust mcp grant` and the in-editor "Trust MCP server (pinned tools)" option |
+| `[mcp]` | MCP server grants | `ee agent mcp trust <id>` and the in-editor "Trust MCP server (pinned tools)" option |
 
 Path: `$state/ee/trust/<hex>.toml`. Every read and write goes through one
 locked store: an advisory lock file next to the document plus atomic rename,
