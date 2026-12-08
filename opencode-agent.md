@@ -35,26 +35,28 @@ surfaces available; each id keeps its own process and session state.
 
 ### Optional second opinion
 
-One more catalog id on the same surface can act as a rubber-duck critic:
+Route the one Rubber Duck to a contrasting model on the same surface:
 
 ```toml
-[agents.servers.opencode.env]
-OPENCODE_SURFACE = "zen"
-OPENCODE_MODEL = "gpt-5.5"
-OPENCODE_CRITIC_MODEL = "kimi-k3"
-OPENCODE_RUBBER_DUCK_MODE = "manual"
+[agents.rubber_duck]
+enabled = true
+target = "model:kimi-k3" # or auto
+# timeout_ms = 90000
 ```
 
 The critic must be another documented model on the same surface, from a
 different declared vendor (the critic is contrast, so EE will not pair two
-models from the same vendor). `/rubber-duck` then runs one read-only critique,
-exactly like the OpenRouter agent: the critic reports findings and the root
-model synthesizes them.
+models from the same vendor). `auto` selects the first non-disabled contrasting
+vendor/model family from the catalog; `model:<id>` pins one documented id. EE
+forwards the canonical `EE_CRITIC_ENABLED`, `EE_CRITIC_MODEL`, and optional
+`EE_CRITIC_TIMEOUT_MS`; legacy `OPENCODE_CRITIC_MODEL` and
+`OPENCODE_RUBBER_DUCK_MODE` are ignored. `/rubber-duck` then runs one
+unconstrained read-only critique: the critic can make as many read-only tool
+calls as needed, reports full findings, and the root model synthesizes them.
 
-`OPENCODE_RUBBER_DUCK_MODE` accepts `off`, `manual` (default), or `automatic`.
 An unusable critic never stops the agent: EE starts root-only and prints one
-bounded stderr warning explaining why. With no critic configured, `/rubber-duck`
-reports that no alternative model is registered.
+bounded stderr warning explaining why. With no critic model available,
+`/rubber-duck status` reports the unavailable route.
 
 ## Surfaces
 
@@ -136,9 +138,9 @@ security review; it is never reached by falling back to another dialect.
   model, and dialect instead.
 - Setup may store the key in EE's encrypted secret store; EE does not send it
   anywhere except the selected surface.
-- The critic is a second route on the same surface: it uses the same key, the
-  same trust rules, and the same catalog endpoints. Model metadata discovery
-  never selects it.
+- The critic is one route on the same surface: it uses the same key, the same
+  trust rules, and the same catalog endpoints. Model metadata discovery never
+  selects it.
 
 ## Model metadata discovery
 

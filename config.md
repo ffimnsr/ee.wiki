@@ -124,9 +124,9 @@ A `secret://` reference written in a workspace `.ee.toml` — agent env, or MCP 
 - `ee trust workspace grant` trusts the current workspace; `ee trust workspace revoke` records it as untrusted and keeps its references blocked.
 - A missing or unreadable decision denies workspace references: the affected agent launch or MCP server fails closed before any secret value is read, and refused MCP servers show up as failed in the pane. Non-interactive runs never prompt; run `ee trust workspace grant` to record a decision first.
 
-After the server is configured, setup asks once whether to enable the EE-level rubber duck critic. When enabled, it asks for `manual` or `automatic` mode, then the external ACP agent that runs the critique, chosen from the full candidate list — an unconfigured duck server runs through the same setup flow as the primary agent. Setup writes `[agents.rubber_duck]` (mode plus `external_agent_id`; limits keep their defaults unless already set) to the same config layer as the agent server and never prompts for critic settings in the provider-input section. The retired `internal_model_id` backend key is rejected on load. The agent's own built-in critic is separate: its model stays in the server section, and its mode sits behind the advanced setup gate.
+After the server is configured, setup asks once whether to enable the EE-level rubber duck critic. When enabled, it asks for one target: `auto` (recommended), `agent:<id>` for another configured ACP agent, `model:<id>` for a contrasting model on the active provider, or disables it. Setup writes `[agents.rubber_duck]` (`enabled`, `target`, optional `timeout_ms`) to the same config layer as the agent server and never prompts for critic settings in the provider-input section. There is one Rubber Duck: `auto` prefers the active provider's in-process critic and falls back to another configured agent; `agent:` and `model:` pin one route. The host translates the selection into canonical `EE_CRITIC_ENABLED`/`EE_CRITIC_MODEL`/`EE_CRITIC_TIMEOUT_MS` for first-party providers.
 
-Agent setup also exposes the opt-in tool approval classifier as `off` (default) or `auto`, plus an optional classifier model slot: `default` uses the root model, and `rubber_duck` uses the configured built-in critic model. Setup mirrors both into the typed `[agents.approval]` table (`classifier`, `classifier_model`) and keeps `EE_APPROVAL_CLASSIFIER`/`EE_APPROVAL_CLASSIFIER_MODEL` in the server environment as the capability marker; the typed value wins at launch. With `auto`, a `low`-risk verdict may skip the prompt for built-in orchestrator binaries (`ee-agent-opencode`, `ee-agent-openrouter`); timeouts, malformed replies, safeguards, persistent denies, and mandatory confirms keep the normal prompt, and other ACP agents cannot self-approve through request metadata. The classifier is an approval shortcut inside the active mode, not a mode; see the [vocabulary table](agent-trust.md#4-mode-and-permission-vocabulary).
+Agent setup also exposes the opt-in tool approval classifier as `off` (default) or `auto`, plus an optional classifier model slot: `default` uses the root model, and `rubber_duck` uses the provider's registered Rubber Duck critic model when available. Setup mirrors both into the typed `[agents.approval]` table (`classifier`, `classifier_model`) and keeps `EE_APPROVAL_CLASSIFIER`/`EE_APPROVAL_CLASSIFIER_MODEL` in the server environment as the capability marker; the typed value wins at launch. With `auto`, a `low`-risk verdict may skip the prompt for built-in orchestrator binaries (`ee-agent-opencode`, `ee-agent-openrouter`); timeouts, malformed replies, safeguards, persistent denies, and mandatory confirms keep the normal prompt, and other ACP agents cannot self-approve through request metadata. The classifier is an approval shortcut inside the active mode, not a mode; see the [vocabulary table](agent-trust.md#4-mode-and-permission-vocabulary).
 
 For registry binary distributions, setup checks `PATH` first and reuses host executable only when bounded `--version` output reports exact registry version. Package distributions always retain registry-pinned `npx`/`uvx` launch contract; similarly named host commands never replace package runner. Managed binary downloads verify registry SHA-256 when provided, use artifact-specific cache identity, and revalidate complete installed file manifest before reuse. Archive metadata changes under same agent version create separate cache entry. External-agent authentication, billing, model selection, and native provider configuration remain entirely agent-owned. EE stores no provider credentials during registry setup.
 
@@ -185,7 +185,7 @@ env = { VENDOR_MODEL = "<DEEP_MODEL_ID>" }
 
 Use `/new fast` or `/new deep`. Bare `/new` selects configured default/sole server, otherwise opens picker. Different ids keep processes, sessions, authentication, and native provider state isolated. Secret references are allowed in workspace config but resolve only for a trusted workspace; user-config references resolve unconditionally.
 
-One `ee-agent-openrouter` process can own contrasting root and critic models:
+One `ee-agent-openrouter` process can own contrasting root and critic models through the one unified Rubber Duck setting:
 
 ```toml
 [agents.servers.openrouter]
@@ -195,14 +195,13 @@ model = "<ROOT_MODEL_ID>"
 # base_url = "https://proxy.example.test/v1/chat/completions"  # optional
 # compaction_mode = "auto"
 
-[agents.servers.openrouter.env]
-OPENROUTER_MODEL_FAMILY = "<ROOT_MODEL_FAMILY>"
-OPENROUTER_RUBBER_DUCK_MODEL = "<CRITIC_MODEL_ID>"
-OPENROUTER_RUBBER_DUCK_MODEL_FAMILY = "<CRITIC_MODEL_FAMILY>"
-OPENROUTER_RUBBER_DUCK_MODE = "manual"
+[agents.rubber_duck]
+enabled = true
+target = "model:<CRITIC_MODEL_ID>" # or auto
+# timeout_ms = 90000
 ```
 
-`OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. The built-in critic mode defaults to `manual`; `off` and `automatic` also parse, but automatic-default rollout remains replay-gated. This built-in critic is independent of the EE-level `[agents.rubber_duck]` critic configured by setup.
+`OPENROUTER_API_KEY` must come from secure process environment; never store real key in checked-in TOML. `auto` selects the first non-disabled contrasting vendor/model family from the provider catalog; `model:<id>` requires a documented catalog id whose vendor family differs from the root. The provider receives the canonical `EE_CRITIC_ENABLED`, `EE_CRITIC_MODEL`, and optional `EE_CRITIC_TIMEOUT_MS`; legacy `OPENROUTER_RUBBER_DUCK_*` variables are ignored. An unusable critic never stops the root agent.
 
 Shared provider runtime settings are typed on the server entry: `model`,
 `base_url`, `compaction_mode` (`local`/`native`/`auto`), `timeout_ms`,
@@ -221,7 +220,7 @@ the shared runtime settings above should move into `[agents.servers.<id>]`.
 `ee do doctor` lists both files when present, and the agent prints one
 deprecation warning per changed file version.
 
-Setup also writes the opt-in approval classifier selectors: `EE_APPROVAL_CLASSIFIER=off|auto` (default `off`) and optional `EE_APPROVAL_CLASSIFIER_MODEL=default|rubber_duck`. The model value is a registered agent model slot: `default` is the root model, `rubber_duck` is the configured built-in critic model, and blank also uses the root model. It is an approval shortcut inside the active mode, not a mode; the typed mirror is `[agents.approval] classifier` / `classifier_model`.
+Setup also writes the opt-in approval classifier selectors: `EE_APPROVAL_CLASSIFIER=off|auto` (default `off`) and optional `EE_APPROVAL_CLASSIFIER_MODEL=default|rubber_duck`. The model value is a registered agent model slot: `default` is the root model, `rubber_duck` is the provider's registered Rubber Duck critic model when available, and blank also uses the root model. It is an approval shortcut inside the active mode, not a mode; the typed mirror is `[agents.approval] classifier` / `classifier_model`.
 
 ## Workspace memory
 
@@ -290,7 +289,7 @@ OPENCODE_SURFACE = "zen"
 
 `OPENCODE_SURFACE` accepts `zen` or `go`, both selectors are required, and `OPENCODE_API_KEY` must come from the secure process environment. See [OpenCode agent (Go and Zen)](opencode-agent) for surfaces, endpoint roots, protocol dialects, unsupported models, and credential guarantees.
 
-Frontend config can resolve separate external ACP critic selection:
+One Rubber Duck is configured in one place and routes to exactly one critic:
 
 ```toml
 [agents.servers.root]
@@ -302,15 +301,14 @@ command = "critic-acp-agent"
 args = ["acp", "--read-only"]
 
 [agents.rubber_duck]
-mode = "manual"
-external_agent_id = "critic"
-max_calls = 2
-max_context_bytes = 65536
-max_output_bytes = 32768
-timeout_ms = 90000
+enabled = true
+target = "auto" # auto | agent:<id> | model:<id>
+timeout_ms = 90000 # optional; omit for no timeout cutoff
 ```
 
-External selection is manual-only. Production Agents composer dispatches exact `/rubber-duck [question]` to host broker, which starts an isolated ephemeral critic process/session, forwards bounded redacted context, verifies report, closes critic, and asks root for one synthesis. UI shows agent identity, extra-call notice, timeout, reported latency/cost, and explicit warning that host-forwarded read-only policy cannot control agent-native tools. Automatic external critique still fails closed until host owns enforced read-only sandbox/immutable-snapshot proof and adversarial fixtures pass.
+`auto` prefers a contrasting model on the active provider when it advertises `/rubber-duck`, then falls back to another configured agent. `agent:<id>` routes only through another configured ACP agent (the host starts one isolated ephemeral critic process/session and leaves the active provider's in-process critic off). `model:<id>` routes only to a contrasting model on the active provider. The host forwards redacted, revision-checked context with the real staged/unstaged diff, diagnostics, active plan, and recent conversation; the critic is read-only with no tool-call, iteration, model-call, finding, or response cap. The host verifies the report schema and observed-evidence citations, renders every finding in the thread, and asks root for one synthesis. Findings are advisory: they never count as validation evidence or block completion on their own.
+
+`/rubber-duck` auto-targets the uncommitted diff when the working tree is dirty and the active plan or last assistant response when it is clean. `diff [question]`, `plan [question]`, `status`, and `use auto|off|agent:<id>|model:<id>` are session-local shorthands; `use` updates the active session without a TOML edit. `/status` reports the resolved `critic:<route>`. A new `model:<id>` needs `/reload` to restart a running provider process; a cross-provider `agent:` switch applies immediately.
 
 Provider-advertised model/config choices are per active ACP session, not TOML fields. Inspect with `:agents_config`, then run exact command:
 
@@ -320,7 +318,7 @@ Provider-advertised model/config choices are per active ACP session, not TOML fi
 
 ee accepts only active session's advertised ids and select/boolean values. It does not propagate choice to sibling sessions or rewrite process startup config. Composer equivalent: `/config set <config_id> <value>`.
 
-For `/rubber-duck [question]`, automatic trigger/skip policy, privacy, cost/latency, root ownership, external availability, and replay thresholds, see [Parallel agent sessions](../docs/upgrades/parallel-agent-sessions.md#rubber-duck-question).
+For the one Rubber Duck policy, privacy, root ownership, route availability, and replay thresholds, see [Parallel agent sessions](../docs/upgrades/parallel-agent-sessions.md#one-rubber-duck).
 
 ## OpenRouter agent iteration cap
 
