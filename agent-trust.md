@@ -31,10 +31,10 @@ the same workspace trust document; configured ACP rules stay in config:
 
 | Mechanism | Answers | Scope | Store | Revoke | Workspace trust gates it? |
 |---|---|---|---|---|---|
-| Workspace decision | every ee-owned grant | workspace | `$state/ee/trust/<hex>.toml` `[decision]` | `ee do trust workspace revoke` | — |
+| Workspace decision | every ee-owned grant | workspace | `$state/ee/trust/<hex>.toml` `[decision]` | `ee trust workspace revoke` | — |
 | Bridge "Allow always" / `/trust rules` rule | ee-owned host bridge prompts | workspace | same document `[rules]` | `/trust rules revoke <id>`, `/trust rules reset confirm` | yes |
-| Terminal execution grant | native ACP v1 terminal requests, built-in `ee_terminal_create`, and ACP v2 command permissions | workspace | same document `[decision]` | `ee do trust terminal revoke`, `/trust terminal revoke` | yes |
-| MCP server grant | exact pinned MCP tools; never terminal authority | workspace + server + schema digest | same document `[mcp]` | `ee do trust mcp revoke --server <id>` | yes |
+| Terminal execution grant | native ACP v1 terminal requests, built-in `ee_terminal_create`, and ACP v2 command permissions | workspace | same document `[decision]` | `ee trust terminal revoke`, `/trust terminal revoke` | yes |
+| MCP server grant | exact pinned MCP tools; never terminal authority | workspace + server + schema digest | same document `[mcp]` | `ee trust mcp revoke --server <id>` | yes |
 | In-editor `/trust approval` | ee-owned host bridge prompts only | one session | memory only | `/trust approval default` or a new session | no; it is a session switch, not a durable permit |
 | `[agents.permissions]` allow/ask/deny | agent-owned `session/request_permission` | host-global config | `ee.toml` | edit config | no; evaluated before the pane prompt |
 | ACP permission "Always" | agent-owned `session/request_permission` | workspace + agent | same trust document `[rules]` (`acp_permission_rules`) | `/trust rules revoke <id>`, `/trust rules reset confirm` | yes |
@@ -42,7 +42,7 @@ the same workspace trust document; configured ACP rules stay in config:
 `$state` is the platform state directory; see
 [Host-local stores](#host-local-stores) for the exact resolution chain.
 
-`ee do trust` and `/trust rules` both build the same effective-authority
+`ee trust` and `/trust rules` both build the same effective-authority
 report: the workspace decision, terminal grants, effective MCP grants (stored
 and auto-followed), configured and saved ACP permission rows with their scope,
 alignment, classifier state per configured agent, remote permission mode, and
@@ -62,9 +62,9 @@ grammars, MCP, saved rules, terminal authority) without restarting, and a
 mid-session repository switch re-evaluates trust and posts a one-time banner.
 
 ```sh
-ee do trust workspace status   # prints trusted / untrusted / undecided
-ee do trust workspace grant     # trust the current workspace
-ee do trust workspace revoke    # record untrusted; keep refs blocked
+ee trust workspace status   # prints trusted / untrusted / undecided
+ee trust workspace grant     # trust the current workspace
+ee trust workspace revoke    # record untrusted; keep refs blocked
 ```
 
 - A missing or unreadable decision denies workspace references and every
@@ -76,7 +76,7 @@ pane.
   defaults and the pane shows the undecided state as a one-time notice.
 - The decision is the outer gate for every grant in layer 2: withdrawing
   trust makes all grants inert on the next session. `/trust revoke` and
-  `ee do trust workspace revoke` are symmetric: decision → untrusted,
+  `ee trust workspace revoke` are symmetric: decision → untrusted,
   terminal authority cleared, persistent rules reset, MCP grants cleared, and
   in-editor session trust choices dropped. `/trust rules reset confirm` clears
   the same durable and session state.
@@ -101,10 +101,10 @@ profile names, tier names, and the built-in manifest are application-owned.
 | Grant | Command | Store |
 |---|---|---|
 | Safe-read profiles (`mcp_safe_read`, `git_readonly`, `terminal_readonly`) | auto-follows the `trusted` decision — no command | effective only, never persisted |
-| Simple terminal execution | `ee do trust terminal grant` or the first-use prompt's `Always: terminal commands in this workspace` | `[decision]` section |
-| Unrestricted terminal execution | `ee do trust terminal grant --unrestricted` | same section |
+| Simple terminal execution | `ee trust terminal grant` or the first-use prompt's `Always: terminal commands in this workspace` | `[decision]` section |
+| Unrestricted terminal execution | `ee trust terminal grant --unrestricted` | same section |
 | Built-in `ee` MCP manifest | auto-follows the `trusted` decision; terminal authority is a separate workspace grant | `[mcp]` section only when pinned explicitly |
-| External server tool pins | `ee do trust mcp grant --server <id> ...` | same document |
+| External server tool pins | `ee trust mcp grant --server <id> ...` | same document |
 
 `$state` is the platform state directory; see
 [Host-local stores](#host-local-stores) for the exact resolution chain.
@@ -142,7 +142,7 @@ separate opt-in is one authority across native ACP v1 `terminal/create`, the
 built-in MCP `ee_terminal_create` tool, and ACP v2 agent-owned command
 permissions. External MCP servers never inherit it.
 
-- `ee do trust terminal grant` auto-spawns only commands that normalize to a simple
+- `ee trust terminal grant` auto-spawns only commands that normalize to a simple
   executable + argv (no shell syntax, shell wrappers, or leading environment
   assignments), where the executable is a bare `PATH` name, the canonical
   cwd stays inside the primary workspace root, every path-like argv operand
@@ -155,7 +155,7 @@ permissions. External MCP servers never inherit it.
   prompt or deny. A leading `cd <absolute workspace directory> &&` is
   normalized for eligibility; the host still executes the original command
   line.
-- `ee do trust terminal grant --unrestricted` relaxes only the command-shape checks: any terminal
+- `ee trust terminal grant --unrestricted` relaxes only the command-shape checks: any terminal
   command text, including pipes, redirects, globs, and shell wrappers,
   auto-runs when the workspace is trusted, the agent mode is not read-only,
   and the request does not originate from an external MCP server. Auto-run
@@ -167,7 +167,7 @@ permissions. External MCP servers never inherit it.
 The first native terminal request in a trusted, non-read-only session
 prompts once with `Always: terminal commands in this workspace`; answering
 it persists the simple terminal opt-in on the workspace trust document, and
-`ee do trust terminal revoke` restores both the prompt and the offer.
+`ee trust terminal revoke` restores both the prompt and the offer.
 
 Neither grant is a sandbox by itself: accepted commands run with your user
 account and can reach anything that account can reach. Operand containment
@@ -182,7 +182,7 @@ built-in `ee` server: reads dispatch in every mode and writes when the
 session is not read-only, with no stored grant. The grant never carries
 terminal authority: built-in `ee_terminal_create` consumes the separate
 workspace terminal grant above, and external MCP servers can never consume
-it. An explicit `ee do trust mcp grant --server ee` pins the same manifest
+it. An explicit `ee trust mcp grant --server ee` pins the same manifest
 on the selected transport (`--transport stdio|acp|all`, default `all`); the
 grant covers every pinned read tool plus every workspace write tool in the
 stable `ee` manifest: edit tools, content-bearing file writes, filesystem
@@ -204,10 +204,10 @@ discovered first and pinned by exact advertised tool name, input-schema
 digest, category, and transport fingerprint at grant time:
 
 ```sh
-ee do trust mcp tools --server <id>          # discovery; never required later
-ee do trust mcp grant --server <id> --read a --create b   # exact tiers
-ee do trust mcp grant --server <id> --all-tools  # every advertised tool as `any`
-ee do trust mcp revoke --server <id>
+ee trust mcp tools --server <id>          # discovery; never required later
+ee trust mcp grant --server <id> --read a --create b   # exact tiers
+ee trust mcp grant --server <id> --all-tools  # every advertised tool as `any`
+ee trust mcp revoke --server <id>
 ```
 
 - Tiers: `read` runs whenever reads are allowed (Ask/Plan/Write after scope
@@ -270,7 +270,7 @@ own subagent-delegation class, not the approval UI.
 | **`agents.read_only_modes`** | mode ids, default `["ask", "plan"]` | unaffected | built-in `ask`/`plan` are always read-only; listed custom ids are read-only; any other advertised id is unclassified and fails closed for trusted writes and server-grant write consumption | same classification; unclassified ids never auto-run trusted terminal commands | not changed by this axis; the session mode owns it | user config `[agents] read_only_modes`; repository layers may add modes, never remove; an explicit empty list opts every advertised mode into trusted auto-approval |
 | **Headless `--permission-mode`** | `ask` (default), `rules`, `deny` | unaffected | `ask` surfaces the request to the client (timeout denies); `rules` lets only stored rules/profiles answer, unmatched waits then denies; `deny` refuses immediately | same as writes | unchanged; session mode still decides | `serve`/`serve-mcp --permission-mode` or `[agents] remote_permission_mode` |
 | **Orchestrator `ApprovalMode`** | `Ask`, `Never` (derived) | unaffected | `Ask` lets host-approved side effects reach the editor bridge; `Never` denies them before any client request | same as writes | unaffected | derived from `ToolPolicy.allow_host_approved_side_effects`; ask/plan set it false, not a user setting |
-| **`EE_APPROVAL_CLASSIFIER`** | `off` (default), `auto` | a `low` verdict may skip the prompt | only in a trusted writable-mode session (unclassified ids fail closed); medium/high still prompt | `low` execute is forced through the OS sandbox | not classified; delegation keeps its normal gate | `ee do config setup agent`, or the server env var; built-in orchestrator binaries only |
+| **`EE_APPROVAL_CLASSIFIER`** | `off` (default), `auto` | a `low` verdict may skip the prompt | only in a trusted writable-mode session (unclassified ids fail closed); medium/high still prompt | `low` execute is forced through the OS sandbox | not classified; delegation keeps its normal gate | `ee agent setup`, or the server env var; built-in orchestrator binaries only |
 | **`[agents.permissions]`** | `allow`, `ask`, `deny` (unset asks) | a configured allow answers the agent's own request; deny blocks it | a configured allow answers the agent's own write request | a configured allow answers the agent's own execute request; ee does not inspect the command effect | unchanged; the session mode still decides what the agent attempts | `ee.toml` `[agents.permissions]`; repository layers may add deny rules only |
 | **In-editor `/trust approval`** | `default`, `autopilot`, `bypass` | unaffected | host bridge prompts only: `autopilot` auto-answers validated workspace create/modify writes; `bypass` auto-answers every normalized pending host bridge operation after its confirmation | host bridge prompt only: `autopilot` auto-answers terminal requests that match a known profile; `bypass` as above; agent-owned ACP permissions are unaffected | unaffected | `/trust approval` in the agent pane, per session |
 
@@ -330,8 +330,8 @@ unusable `bwrap` and missing `sandbox-exec` fall back to the approval
 prompt by default, deny with `on_unavailable = "deny"`, or run with an
 explicit warning when `on_unavailable = "warn"`; there is no silent
 unsandboxed run. Remote `serve` headless terminals use the same terminal
-policy and fail closed when the backend is unavailable. `ee do trust
-workspace status` and `ee do doctor`
+policy and fail closed when the backend is unavailable. `ee trust
+workspace status` and `ee doctor`
 report backend capability and effective policy, including the Ubuntu 23.10+
 AppArmor guidance when unprivileged user namespaces are blocked.
 
