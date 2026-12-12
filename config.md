@@ -310,6 +310,8 @@ timeout_ms = 90000 # optional; omit for no timeout cutoff
 
 `/rubber-duck` auto-targets the uncommitted diff when the working tree is dirty and the active plan or last assistant response when it is clean. `diff [question]`, `plan [question]`, `status`, and `use auto|off|agent:<id>|model:<id>` are session-local shorthands; `use` updates the active session without a TOML edit or reload. `/status` reports the resolved `critic:<route>`.
 
+`auto` consumes the provider's model advertisement order. Built-in providers put active, tool-capable, reasoning-capable routes with at least 32k context first, prefer 200k+ context, then use output price as the only catalog-wide strength proxy; deprecated, legacy, low-context, and tool-less routes sort last. For the Go surface, `kimi-k3` leads the active tool-capable catalog, with cheaper routes following. The host derives an opaque root value such as `default` from its display name (`deepseek-v4.1-flash`), so same-provider contrast works without selecting a model manually. Explicit `model:<id>` still overrides `auto`.
+
 Provider-advertised model/config choices are per active ACP session, not TOML fields. Inspect with `:agents_config`, then run exact command:
 
 ```text
