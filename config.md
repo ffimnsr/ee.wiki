@@ -15,7 +15,7 @@ directory, so an explicit `[mcp.servers.<id>]` entry wins on a duplicate id;
 within one directory `.agents/mcp.json` outranks `.mcp.json`.
 
 If you want to bypass discovery, use a process-wide explicit file. It applies to
-editor startup, `config show`, `doctor`, `serve`, `serve-mcp`, and every
+editor startup, `config show`, `doctor`, `serve`, `serve --mcp`, and every
 `agent`/`mcp`/`trust` command:
 
 ```sh
@@ -26,10 +26,10 @@ Create a fully commented configuration template without overwriting existing fil
 
 ```sh
 # user XDG config: $XDG_CONFIG_HOME/ee/config.toml (default)
-ee do config init
+ee config init
 
 # local workspace config: ./.ee.toml
-ee do config init --local
+ee config init --local
 ```
 
 ## Sample config layout
@@ -136,7 +136,7 @@ Local `~/.local/bin/ee-*-agent` servers remain available in same picker and cont
 
 ## MCP server setup
 
-Run `ee agent mcp setup` (pass `--local` for the workspace config layer) to add or remove `[mcp.servers.<id>]` entries interactively. Each server can be `stdio` (command, quoted args, optional cwd and env) or `streamable_http` (url, headers, optional timeout). Secret header values for `Authorization` can be stored as `Bearer secret://...` templates. By default the wizard writes the server definition to the user config layer; `--local` writes the workspace config layer (`.ee.toml`). env/header values prompted as secrets are stored in the encrypted secrets store, and only their `secret://` references are written to config, so machine-local secret material never lands in the repository and no second config file is needed. After adding a non-`ee` server it offers to discover tools and grant whole-server trust. Workspace references resolve only for a trusted workspace (see [Workspace trust](#workspace-trust)); the user layer resolves without a trust decision. Removing a workspace-scoped server drops that entry; entries that come from standard MCP JSON are read-only imports, so the wizard prints the source file and the higher-priority disable snippet instead of rewriting it. Stored secret values are never deleted automatically: when no config layer defines the server anymore, the wizard prints the exact `ee do secrets delete` commands for its vault entries.
+Run `ee agent mcp setup` (pass `--local` for the workspace config layer) to add or remove `[mcp.servers.<id>]` entries interactively. Each server can be `stdio` (command, quoted args, optional cwd and env) or `streamable_http` (url, headers, optional timeout). Secret header values for `Authorization` can be stored as `Bearer secret://...` templates. By default the wizard writes the server definition to the user config layer; `--local` writes the workspace config layer (`.ee.toml`). env/header values prompted as secrets are stored in the encrypted secrets store, and only their `secret://` references are written to config, so machine-local secret material never lands in the repository and no second config file is needed. After adding a non-`ee` server it offers to discover tools and grant whole-server trust. Workspace references resolve only for a trusted workspace (see [Workspace trust](#workspace-trust)); the user layer resolves without a trust decision. Removing a workspace-scoped server drops that entry; entries that come from standard MCP JSON are read-only imports, so the wizard prints the source file and the higher-priority disable snippet instead of rewriting it. Stored secret values are never deleted automatically: when no config layer defines the server anymore, the wizard prints the exact `ee secrets rm` commands for its vault entries.
 
 External trust grants for configured stdio and Streamable HTTP servers use `ee agent mcp inspect <id>` for discovery, then `ee agent mcp trust <id>` with exact `--read`/`--create`/`--write`/`--delete`/`--execute-tool` pins, bare `trust`/`--all-tools` for the currently advertised list auto-classified from annotations, or `--unrestricted` for canonical-transport trust without per-tool schema pins. Pins cover the exact tool name, canonical input-schema digest, category, and transport fingerprint; Ask/Plan runs only reads, while write tiers and `any` need Write mode and execute needs its explicit pin plus Write mode. New tools, schema drift, command/URL/header-name changes, revoking the grant, or withdrawing workspace trust all remove the forwarded trust. The grant is host-local under the platform state directory, never in the repository, and is not a sandbox.
 
@@ -145,17 +145,17 @@ Inside agent mode, `/mcp` is the same trust surface without leaving the editor: 
 For scripted changes use the non-interactive management commands:
 
 ```sh
-ee agent mcp add --id github --command mcp-github --arg serve --env GITHUB_TOKEN=secret://mcp.github.GITHUB_TOKEN
-ee agent mcp add --id figma --url https://mcp.example.test/mcp --prompt-secret Authorization
-ee agent mcp add --user --id remote --url https://mcp.example.test/mcp --header 'Authorization=Bearer secret://mcp-token'
+ee agent mcp add github --command mcp-github --arg serve --env GITHUB_TOKEN=secret://mcp.github.GITHUB_TOKEN
+ee agent mcp add figma --url https://mcp.example.test/mcp --prompt-secret Authorization
+ee agent mcp add --user remote --url https://mcp.example.test/mcp --header 'Authorization=Bearer secret://mcp-token'
 ee agent mcp list          # merged effective servers with source path; secrets are never printed
 ee agent mcp list --user   # user layers: config.toml and mcp.json with source paths
-ee agent mcp rm --id github
-ee agent mcp rm --user --id remote
+ee agent mcp rm github
+ee agent mcp rm --user remote
 ee agent mcp setup         # interactive wizard
 ```
 
-`add` and `rm` write one config layer per call (`--user` selects the user layer, otherwise the workspace layer). `add` requires either `--command` (stdio) or `--url` (streamable HTTP). `--prompt-secret NAME` reads a hidden value and stores it in the encrypted secrets store, writing only the `secret://` reference (env for stdio, header for HTTP). Secret-looking env/header names must use a `secret://` reference; a raw value is rejected with guidance to store it via `ee do secrets set`. `list` prints command/URL targets, source paths, and disabled state only, strips URL query/fragment data, and never prints env or header values. `rm` refuses to rewrite standard MCP JSON imports and names the source file instead. The older agent-driver MCP server command was renamed to `ee do agent serve-mcp`.
+`add` and `rm` write one config layer per call (`--user` selects the user layer, otherwise the workspace layer). `add` requires either `--command` (stdio) or `--url` (streamable HTTP). `--prompt-secret NAME` reads a hidden value and stores it in the encrypted secrets store, writing only the `secret://` reference (env for stdio, header for HTTP). Secret-looking env/header names must use a `secret://` reference; a raw value is rejected with guidance to store it via `ee secrets set`. `list` prints command/URL targets, source paths, and disabled state only, strips URL query/fragment data, and never prints env or header values. `rm` refuses to rewrite standard MCP JSON imports and names the source file instead. The older agent-driver MCP server command was removed; use `ee agent serve --mcp` for the MCP control plane.
 
 Standard MCP JSON is imported as-is from `$XDG_CONFIG_HOME/ee/mcp.json`, `.agents/mcp.json`, and a repository-root `.mcp.json` in every workspace directory that participates in `.ee.toml` discovery. The accepted shape is the ecosystem-standard `mcpServers` object used by Claude Desktop, Cursor, FastMCP, and similar clients: a local server has `command`, optional `args`, `env`, `cwd`, and `timeout_ms`; a remote server has `url` plus optional `headers`; `transport` (or its `type` alias) accepts `stdio`, `http`, `streamable-http`, and `streamablehttp` and is otherwise inferred from `command`/`url`. `disabled = true` or `enabled = false` marks an entry inactive; it stays visible to `ee agent mcp list` and a higher `.ee.toml` layer can re-enable it. HTTP+SSE is not implemented, so `sse` entries and bare `/sse` URLs are reported and skipped instead of failing the whole file. A relative `cwd` resolves against the workspace directory (for `.agents/mcp.json` and `.mcp.json`) or the ee config directory (for the user file). These files are read-only import layers: ee never rewrites them, and an explicit `[mcp.servers.<id>]` entry from the same or a higher layer wins on a duplicate id. Workspace JSON values keep workspace provenance, so `secret://` references and `${ENV_VAR}` templates still require a trusted workspace. Stdio `env` and HTTP `headers` values may expand `${ENV_VAR}` from the process environment; a missing variable fails that server closed.
 
@@ -207,7 +207,7 @@ Shared provider runtime settings are typed on the server entry: `model`,
 `base_url`, `compaction_mode` (`local`/`native`/`auto`), `timeout_ms`,
 `headers_timeout_ms`, `chunk_timeout_ms`, `retry_max_attempts`,
 `retry_base_delay_ms`, and `retry_max_delay_ms`. The host validates them in
-`ee do validate` and passes them to the built-in provider through the canonical
+`ee config validate` and passes them to the built-in provider through the canonical
 `EE_AGENT_*` environment contract. Provider-prefixed variables for the same
 knobs still work as a fallback, but the typed value wins. OpenCode rejects
 `base_url` at startup because its endpoints are catalog-derived. The optional
@@ -217,7 +217,7 @@ control provider worktree isolation for every launched agent.
 Legacy `$XDG_CONFIG_HOME/ee/agents/agent-openrouter.json` and
 `agent-opencode.json` files remain readable for advanced provider overlays, but
 the shared runtime settings above should move into `[agents.servers.<id>]`.
-`ee do doctor` lists both files when present, and the agent prints one
+`ee doctor` lists both files when present, and the agent prints one
 deprecation warning per changed file version.
 
 Setup also writes the opt-in approval classifier selectors: `EE_APPROVAL_CLASSIFIER=off|auto` (default `off`) and optional `EE_APPROVAL_CLASSIFIER_MODEL=default|<model-id>`. The model value is a registered agent model slot: `default` is the root model, an explicit id selects that registered model, and blank also uses the root model. It is an approval shortcut inside the active mode, not a mode; the typed mirror is `[agents.approval] classifier` / `classifier_model`.
@@ -263,7 +263,7 @@ orchestrator agents (`ee-agent-opencode`, `ee-agent-openrouter`); external ACP
 agents receive only file and `@ref:` mentions. `middleware.toml` from the user
 config merges with the first workspace `.agents/middleware.toml`: user scalar
 rules win conflicts, workspace entries may add error hints or enable the
-post-write reminder, and `ee do validate` plus `ee do doctor` report every file
+post-write reminder, and `ee config validate` plus `ee doctor` report every file
 and the merged effective rules.
 
 ### `.env` trust gate
@@ -403,13 +403,13 @@ or widen limits. Workspace config may only disable web context, intersect
 ### Provider setup
 
 Store each provider API key in encrypted secrets vault, then reference only its
-name. `ee do secrets set <name>` prompts for value; config must contain exact
+name. `ee secrets set <name>` prompts for value; config must contain exact
 `secret://<name>`, never plaintext key.
 
 ```sh
-ee do secrets set exa-api-key
-ee do secrets set brave-llm-context-api-key
-ee do secrets set tavily-api-key
+ee secrets set exa-api-key
+ee secrets set brave-llm-context-api-key
+ee secrets set tavily-api-key
 ```
 
 Choose one provider in user-global config. Vendor endpoint overrides are rejected.
@@ -660,18 +660,18 @@ Use `rev` for reproducible release builds. Use `branch` only for local developme
 Runtime workflow:
 
 ```sh
-ee do runtime languages --file path/to/file.rs
-ee do runtime --injection-language tsx
-ee do runtime install python      # prebuilt grammar, no toolchain
+ee runtime languages --file path/to/file.rs
+ee runtime --injection-language tsx
+ee runtime install python      # prebuilt grammar, no toolchain
 # or build from source:
-ee do runtime fetch --language python
-ee do runtime build --language python
+ee runtime fetch --language python
+ee runtime build --language python
 scripts/build-runtime.sh --output-root target/runtime-package
 EE_RUNTIME_DIR="$PWD/target/runtime-package" cargo run -p ee-cli -- path/to/file.rs
 ```
 
 The default release package includes `rust`, `toml`, and `yaml` grammars only.
-Install others with `ee do runtime install <language>` or `--all`; this unpacks
+Install others with `ee runtime install <language>` or `--all`; this unpacks
 the signed prebuilt language pack into the user runtime root. The bundled query
 corpus is already complete, so no query download is needed.
 

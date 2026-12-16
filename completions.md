@@ -5,23 +5,23 @@
 ## Generate completions
 
 ```sh
-ee do completions bash > ~/.local/share/ee/ee.bash
+ee completions bash > ~/.local/share/ee/ee.bash
 ```
 
 ```sh
-ee do completions zsh > ~/.local/share/ee/_ee
+ee completions zsh > ~/.local/share/ee/_ee
 ```
 
 ```sh
-ee do completions fish > ~/.local/share/ee/ee.fish
+ee completions fish > ~/.local/share/ee/ee.fish
 ```
 
 ```sh
-ee do completions powershell > ~/.local/share/ee/ee.ps1
+ee completions powershell > ~/.local/share/ee/ee.ps1
 ```
 
 ```sh
-ee do completions elvish > ~/.local/share/ee/ee.elv
+ee completions elvish > ~/.local/share/ee/ee.elv
 ```
 
 ## Load completions

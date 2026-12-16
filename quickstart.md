@@ -33,13 +33,13 @@ ee new-file.rs
 Run the built-in doctor command to see how config files are discovered:
 
 ```sh
-ee do doctor
+ee doctor
 ```
 
 If you want to validate a specific config file:
 
 ```sh
-ee do validate --config ~/.config/ee/config.toml
+ee config validate --config ~/.config/ee/config.toml
 ```
 
 ## 4. Install shell completion
@@ -47,21 +47,21 @@ ee do validate --config ~/.config/ee/config.toml
 Generate completion for your shell, then source it:
 
 ```sh
-ee do completions bash > ~/.local/share/ee/ee.bash
+ee completions bash > ~/.local/share/ee/ee.bash
 source ~/.local/share/ee/ee.bash
 ```
 
 For `zsh`:
 
 ```sh
-ee do completions zsh > ~/.local/share/ee/_ee
+ee completions zsh > ~/.local/share/ee/_ee
 source ~/.local/share/ee/_ee
 ```
 
 For `fish`:
 
 ```sh
-ee do completions fish > ~/.local/share/ee/ee.fish
+ee completions fish > ~/.local/share/ee/ee.fish
 ```
 
 ## 5. Use file utilities
@@ -69,22 +69,22 @@ ee do completions fish > ~/.local/share/ee/ee.fish
 Quick file inspection is built in.
 
 ```sh
-ee do file line-check large.log
+ee file line-check large.log
 ```
 
 ```sh
-ee do file head -n 20 large.log
+ee file head -n 20 large.log
 ```
 
 ```sh
-ee do file tail -n 20 large.log
+ee file tail -n 20 large.log
 ```
 
 ## 5-minute checklist
 
 - install `ee`
 - open a file
-- run `ee do doctor`
+- run `ee doctor`
 - verify shell completion
 - validate config if needed
-- inspect a file with `do file` utilities
+- inspect a file with `ee file` utilities

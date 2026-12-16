@@ -13,7 +13,7 @@ Welcome to the `ee` wiki. This workspace contains quickstart guides, shell compl
 ## What this wiki covers
 
 - install and open files quickly
-- inspect large files with `ee do file`
+- inspect large files with `ee file`
 - generate shell completion scripts
 - validate and override config
 - understand `ee` config discovery and layout

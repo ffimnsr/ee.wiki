@@ -26,9 +26,9 @@ OPENCODE_MODEL = "gpt-5.5"
 ```
 
 `OPENCODE_API_KEY` must come from the process environment or the encrypted
-secret store; never store a real key in a checked-in TOML file. `ee do config
-setup agent` discovers the binary as a local `ee-*-agent` server in
-`~/.local/bin` and prompts from its `--ee-config` manifest.
+secret store; never store a real key in a checked-in TOML file. `ee agent setup`
+discovers the binary as a local `ee-*-agent` server in `~/.local/bin` and
+prompts from its `--ee-config` manifest.
 
 Run a second server id with a different surface or model when you want both
 surfaces available; each id keeps its own process and session state.
