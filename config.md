@@ -380,10 +380,13 @@ to other stop conditions such as deadlines and no-progress detection.
 
 Read-only web context is enabled by default. `ee_fetch_url` can retrieve an
 approved public HTTPS URL without any search-provider configuration.
-`ee_web_search` accepts only `{ query }` and returns bounded source records when
-a provider is configured; otherwise it returns `web_search_unavailable` without
-making a network request. Agent cannot choose provider, endpoint, credentials,
-headers, filters, result limits, location, freshness, or search depth.
+`ee_web_search` accepts only `{ query }` and returns bounded source records. When
+`backend` is omitted it uses the default `keyless` pool: fixed public providers
+that need no API key (Exa, Parallel, TinyFish, and Tavily keyless), tried in
+order with fallback on provider failures. Each provider host still needs network
+approval unless explicitly preapproved. Agent cannot choose provider, endpoint,
+credentials, headers, filters, result limits, location, freshness, or search
+depth.
 
 Search sends query to configured provider. Fetch sends requested source URL. Set
 `agents.web_context.enabled = false` if this disclosure is unacceptable. URL
@@ -413,8 +416,12 @@ ee secrets set tavily-api-key
 ```
 
 Choose one provider in user-global config. Vendor endpoint overrides are rejected.
+Omit `backend` (or set `backend = "keyless"`) to use the default keyless pool.
 `hosts` is optional initial-host preapproval; omit it to require per-session
-search approval.
+search approval. For the keyless pool, add each provider host you want to
+preapprove (`mcp.exa.ai`, `search.parallel.ai`, `agent.tinyfish.ai`,
+`api.tavily.com`); unapproved fallback hosts remain gated by normal network
+approval.
 
 ```toml
 # $XDG_CONFIG_HOME/ee/config.toml
@@ -473,6 +480,7 @@ provider_secret_reference = "secret://searxng-token"
 
 | Provider | Fixed first-party host | Request data | Defaults and result handling |
 |---|---|---|---|
+| Keyless pool | `https://mcp.exa.ai/mcp`, `https://search.parallel.ai/mcp`, `https://agent.tinyfish.ai/mcp`, `https://api.tavily.com/search` | fixed per-engine JSON-RPC or keyless POST | default when `backend` is omitted; ordered fallback on provider failure, no API key, per-host network approval |
 | Exa | `https://api.exa.ai/search` | query, `type`, `numResults`, `contents.highlights` | `auto`, highlights enabled, bounded results; first highlight becomes untrusted snippet |
 | Brave LLM Context | `https://api.search.brave.com/res/v1/llm/context` | query plus bounded result/token/URL/snippet budgets, threshold, freshness, safe search, `enable_local = false` | bounded cited grounding; source metadata and snippets flatten to one source record per HTTPS URL |
 | Tavily | `https://api.tavily.com/search` | query, `search_depth`, `chunks_per_source`, `max_results` | `advanced`, 3 chunks/source, bounded results; result content becomes untrusted snippet |
@@ -480,13 +488,15 @@ provider_secret_reference = "secret://searxng-token"
 
 Exa and Tavily keys use `Authorization: Bearer <secret>` only on their exact
 first-party POST. Brave uses `X-Subscription-Token: <secret>` only on its exact
-first-party POST. Credentials never reach redirects, result URLs,
-`ee_fetch_url`, cache, logs, approvals, errors, or model context.
+first-party POST. The keyless pool sends no authorization header: TinyFish uses
+`X-TinyFish-Access-Mode: keyless` and Tavily uses `X-Tavily-Access-Mode: keyless`.
+Credentials never reach redirects, result URLs, `ee_fetch_url`, cache, logs,
+approvals, errors, or model context.
 
 | Field | Type | Default | Notes |
 |---|---|---:|---|
-| `enabled` | `bool` | `false` | enables web retrieval only in user-global config |
-| `backend` | string | unset | `searxng`, `exa`, `brave_llm_context`, or `tavily` |
+| `enabled` | `bool` | `true` | enables web retrieval; workspace config may only disable it |
+| `backend` | string | `keyless` | `keyless`, `searxng`, `exa`, `brave_llm_context`, or `tavily` |
 | `endpoint` | string | unset | required for `searxng`; forbidden for vendor providers |
 | `provider_secret_reference` | string | unset | user-global `secret://<name>` reference; resolved lazily through secrets vault |
 | `hosts` | string array | `[]` | exact user-global preapproved hosts; search and fetch grants remain separate |
@@ -505,18 +515,22 @@ first-party POST. Credentials never reach redirects, result URLs,
 
 Initial scope excludes arbitrary provider endpoints, headers, cookies, bodies,
 and agent-selected filters. Also excluded: Tavily Extract/Crawl/Map/Research/MCP/
-CLI/keyless/x402; Exa deep synthesis/streaming/full text/output schemas; Brave
+CLI/x402; Exa deep synthesis/streaming/full text/output schemas; Brave
 Answers/Web Search/Goggles/location/local recall. Brave Web Search is intentionally
 excluded because it targets human-facing results; LLM Context provides bounded
-agent grounding.
+agent grounding. The default keyless pool uses only the bounded search paths of
+its four fixed engines and never accepts a provider-supplied API key or endpoint.
 
 ### Network approval and redirects
 
 Web tools remain `ExternalNetwork` operations. Existing network policy must
 allow call before request can run. Search approval identifies only provider label
 and canonical API host. Fetch approval identifies only source host. Grants are
-separate: approving `api.exa.ai`, `api.tavily.com`, or `api.search.brave.com` for
-search never authorizes source-site fetches, including same-host fetches.
+separate: approving `api.exa.ai`, `mcp.exa.ai`, `search.parallel.ai`,
+`agent.tinyfish.ai`, `api.tavily.com`, or `api.search.brave.com` for search never
+authorizes source-site fetches, including same-host fetches. If a keyless engine
+fails and fallback needs another host, that host requires its own approval unless
+preapproved.
 
 Fetches allow HTTPS `GET` only. Every fetch redirect re-enters URL, host, DNS,
 and approval checks; redirects are capped by `max_redirects`, and cross-host
