@@ -312,10 +312,10 @@ timeout_ms = 90000 # optional; omit for no timeout cutoff
 
 `auto` consumes the provider's model advertisement order. Built-in providers put active, tool-capable, reasoning-capable routes with at least 32k context first, prefer 200k+ context, then use output price as the only catalog-wide strength proxy; deprecated, legacy, low-context, and tool-less routes sort last. For the Go surface, `kimi-k3` leads the active tool-capable catalog, with cheaper routes following. The host derives an opaque root value such as `default` from its display name (`deepseek-v4.1-flash`), so same-provider contrast works without selecting a model manually. Explicit `model:<id>` still overrides `auto`.
 
-Provider-advertised model/config choices are per active ACP session, not TOML fields. Inspect with `:agents_config`, then run exact command:
+Provider-advertised model/config choices are per active ACP session, not TOML fields. Inspect with `/config`, then run the exact command in the Agents composer:
 
 ```text
-:agents_config_set <config_id> <value>
+/config set <config_id> <value>
 ```
 
 ee accepts only active session's advertised ids and select/boolean values. It does not propagate choice to sibling sessions or rewrite process startup config. Composer equivalent: `/config set <config_id> <value>`.
