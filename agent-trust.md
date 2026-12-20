@@ -329,7 +329,7 @@ terminal request.
 ```toml
 [agents.sandbox]
 read = "broad"            # broad | workspace
-network = "deny"          # deny | allow
+network = "allow"         # allow | deny
 on_unavailable = "prompt" # prompt | deny | warn
 write_paths = []
 
@@ -342,10 +342,12 @@ mode = "granted"          # off | granted | all
 
 The baseline profile reads broadly, writes only inside the workspace plus
 granted paths and a per-command temp directory, keeps workspace `.git`
-read-only, masks host `/run` and IPC sockets, and denies network unless
-`network = "allow"`. Sandbox `HOME` points at the per-command temp directory
-so tools cannot write host config; host `CARGO_HOME` and `RUSTUP_HOME` are
-forwarded read-only when present so Rust toolchains stay usable. Sandboxed
+read-only, masks host `/run` and IPC sockets, and allows network by default;
+set `network = "deny"` to isolate commands from the network. Sandbox `HOME`,
+temp, `GNUPGHOME`, and XDG cache/config/data/state directories point at the
+per-command temp tree so tools cannot write host config or read host dotfiles;
+host `CARGO_HOME` and `RUSTUP_HOME` are forwarded read-only when present so Rust
+toolchains stay usable. Sandboxed
 commands use a fresh per-command process (not the reusable persistent shell)
 so mounts and temp state cannot leak across calls. Missing, setuid, or
 unusable `bwrap` and missing `sandbox-exec` fall back to the approval
