@@ -258,13 +258,16 @@ and 64 KiB source contract. The orchestrator additionally follows the ancestor
 chain to the working directory and injects nested files touched mid-turn; the
 user `$XDG_CONFIG_HOME/ee/AGENTS.md` stays on the trusted plane.
 
-`@skill:` and `@memory:` mention completion is shown only for the built-in
-orchestrator agents (`ee-agent-opencode`, `ee-agent-openrouter`); external ACP
-agents receive only file and `@ref:` mentions. `middleware.toml` from the user
-config merges with the first workspace `.agents/middleware.toml`: user scalar
-rules win conflicts, workspace entries may add error hints or enable the
-post-write reminder, and `ee config validate` plus `ee doctor` report every file
-and the merged effective rules.
+`@` + Tab opens the mention picker with workspace files, `@ref:<path>`
+references, and `@skill:<name>`/`@memory:<name>` entries. Skill and memory
+entries are shown only for agents that advertise the `ee.mentions` capability
+(the built-in orchestrator agents); external ACP agents receive only file and
+`@ref:` mentions. Typing `@skill:`, `@memory:`, or `@ref:` and pressing Tab
+opens a filtered picker, completing a unique name or path prefix in place.
+`middleware.toml` from the user config merges with the first workspace
+`.agents/middleware.toml`: user scalar rules win conflicts, workspace entries
+may add error hints or enable the post-write reminder, and `ee config validate`
+plus `ee doctor` report every file and the merged effective rules.
 
 ### `.env` trust gate
 
