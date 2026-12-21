@@ -278,6 +278,12 @@ workspace trust; a config repoint or revoke drops it.
   inside the active mode, never a mode of its own; its row in the vocabulary
   table states the limits. It never overrides safeguards, persistent denies,
   or mandatory confirms.
+- **Approval prompt countdown**: unanswered ACP permission and host bridge
+  approval prompts resolve after `[agents.approval] prompt_timeout_ms`
+  (default `30000`; `0` disables) with `on_timeout = "allow"` (default,
+  Allow once) or `"deny"` for a fail-closed posture. The prompt shows the
+  remaining countdown. Hard deny safeguards and policy denials never reach
+  the prompt queue, so timeout cannot override them.
 
 ## 4. Mode and permission vocabulary
 
